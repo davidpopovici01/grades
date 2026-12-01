@@ -30,6 +30,14 @@ func TestExtraCreditCategoryScore(t *testing.T) {
 	}
 }
 
+func TestExtraCreditPreservesAbove100WithAssignmentPassRate(t *testing.T) {
+	record := GradeRecord{Score: sql.NullFloat64{Float64: 110, Valid: true}, MaxPoints: 100}
+	passPercent := sql.NullFloat64{Float64: 80, Valid: true}
+	if got := effectiveAssignmentPercentForScheme(record, "extra-credit", passPercent, 100, 1); math.Abs(got-110) > 1e-9 {
+		t.Fatalf("effectiveAssignmentPercentForScheme() = %v; want 110", got)
+	}
+}
+
 func TestExtraCreditCategoryAveragesBaselinedAssignments(t *testing.T) {
 	assignments := []AssignmentScoreMeta{
 		{ID: 1, MaxPoints: 100, Anchor: 100, Lift: 1},
