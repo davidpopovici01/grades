@@ -563,11 +563,7 @@ func (a *App) ShowStudent(studentID string) error {
 		tw := tabwriter.NewWriter(a.out, 0, 0, 2, ' ', 0)
 		fmt.Fprintln(tw, "Category\tWeight\tTotal")
 		for _, rule := range rules {
-			weight := ""
-			if rule.HasWeight {
-				weight = fmt.Sprintf("%.1f%%", rule.WeightPercent)
-			}
-			fmt.Fprintf(tw, "%s\t%s\t%s\n", rule.CategoryName, weight, categoryScores[student.ID][rule.CategoryID])
+			fmt.Fprintf(tw, "%s\t%s\t%s\n", rule.CategoryName, categoryWeightLabel(rule), categoryScores[student.ID][rule.CategoryID])
 		}
 		if err := tw.Flush(); err != nil {
 			return err
@@ -645,7 +641,7 @@ func (a *App) studentAssignmentDetails(studentID int) ([]studentAssignmentDetail
 }
 
 func assignmentCountsAs(detail studentAssignmentDetail) string {
-	return fmt.Sprintf("%.1f%%", effectiveAssignmentPercent(detail.Grade, detail.Grade.PassPercent, detail.Anchor, detail.Lift))
+	return fmt.Sprintf("%.1f%%", effectiveAssignmentPercentForScheme(detail.Grade, detail.SchemeKey, detail.Grade.PassPercent, detail.Anchor, detail.Lift))
 }
 
 func studentVisibleFlags(record GradeRecord) []string {

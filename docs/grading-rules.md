@@ -6,10 +6,50 @@ This document describes how grades, flags, and category totals behave.
 
 Each category can use a grading scheme.
 
-Common schemes:
+Available schemes:
 
 - `average`
 - `completion`
+- `total-points`
+- `extra-credit`
+
+## Extra-Credit Categories
+
+The `extra-credit` scheme implements a PowerSchool-compatible weighted-category bonus. Configure it with a separate weight in addition to regular category weights:
+
+```powershell
+grades categories set-scheme "Extra Credit" extra-credit
+grades categories set-weight "Extra Credit" 5
+```
+
+Rules:
+
+- ungraded, missing, and scores at or below `100%` count as `100%`
+- scores above `100%` remain above `100%`
+- multiple assignments average their individual baseline-adjusted percentages
+- a category with no assignments is inactive
+- optional extra-credit work does not appear as missing, late, or redo action items
+
+The category keeps its weight in the normal weighted-total denominator. It is not an additive `+5` calculation:
+
+```text
+overall = sum(category percent × category weight) / sum(category weights)
+```
+
+For regular weights totaling `100`, regular grade `G`, extra-credit weight `w`, and extra-credit score `E`:
+
+```text
+overall = (100G + wE) / (100 + w)
+bonus over the grade without the category = w(E - G) / (100 + w)
+```
+
+For `G = 80` and `w = 5`:
+
+- `E = 100` gives `80.952%`: the baseline boosts a below-100 regular grade slightly; it is not neutral
+- `E = 110` gives `81.429%`: the higher score earns a larger bonus
+- moving from the baseline to `110%` adds another `5 × 10 / 105 = 0.476` points
+
+Thus the 100% baseline avoids penalizing non-participants whose regular grade is at most 100%, while scores above 100% earn more. See the export guide for the required PowerSchool setup.
 
 ## Raw Score Categories
 

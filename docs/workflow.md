@@ -121,6 +121,17 @@ grades categories pass-rate Exam raw
 
 `raw` means the category uses raw numeric grades rather than pass/fail-style completion scoring.
 
+### Optional Extra Credit
+
+To add a PowerSchool-compatible bonus category after regular weights already total 100%:
+
+```powershell
+grades categories set-scheme "Extra Credit" extra-credit
+grades categories set-weight "Extra Credit" 5
+```
+
+Create a raw assignment in that category with max score 100. Leave non-participants ungraded and enter scores such as `110` for participants. Ungraded and below-100 entries count as a 100% baseline; higher entries earn a larger bonus. The category remains part of the normalized weights, so the baseline slightly boosts a regular grade below 100% rather than leaving it unchanged. See [Grading Rules](grading-rules.md#extra-credit-categories) for the formula and [Import And Export](import-export.md#category-total-export) for PowerSchool setup.
+
 ## 4. Create Assignments
 
 ```powershell

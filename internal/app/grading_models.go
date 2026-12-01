@@ -28,6 +28,11 @@ func gradingSchemes() []GradingSchemeDefinition {
 			Label:       "Total Points",
 			Description: "Add curved points across the category and divide by total possible points.",
 		},
+		{
+			Key:         "extra-credit",
+			Label:       "Extra Credit",
+			Description: "Raw average with a 100% baseline and normalized weights; scores above 100% earn a larger bonus.",
+		},
 	}
 }
 
@@ -40,6 +45,8 @@ func resolveGradingScheme(value string) (GradingSchemeDefinition, error) {
 		return gradingSchemes()[1], nil
 	case "total-points", "total points", "totals", "midterm", "final", "finals":
 		return gradingSchemes()[2], nil
+	case "extra-credit", "extra credit", "bonus":
+		return gradingSchemes()[3], nil
 	default:
 		for _, scheme := range gradingSchemes() {
 			if strings.EqualFold(scheme.Key, value) || strings.EqualFold(scheme.Label, value) {
@@ -536,6 +543,14 @@ func effectiveAssignmentPercent(record GradeRecord, passPercent sql.NullFloat64,
 	return percent
 }
 
+func effectiveAssignmentPercentForScheme(record GradeRecord, schemeKey string, passPercent sql.NullFloat64, anchor, lift float64) float64 {
+	percent := effectiveAssignmentPercent(record, passPercent, anchor, lift)
+	if schemeKey == "extra-credit" && percent < 100 {
+		return 100
+	}
+	return percent
+}
+
 func (a *App) ShowCategoryScores() error {
 	ctx := a.context()
 	if ctx.TermID == 0 || ctx.CourseYearID == 0 {
@@ -583,7 +598,7 @@ type categoryScoreValue struct {
 	Included bool
 }
 
-// categoryScoreValuesByStudent returns numeric category percentages and whether each category has countable entries.
+// categoryScoreValuesByStudent returns numeric category percentages and whether each category is active.
 func (a *App) categoryScoreValuesByStudent(students []Student, rules []CategoryRule) (map[int]map[int]categoryScoreValue, error) {
 	ctx := a.context()
 	rows, err := a.db.Query(`
@@ -734,14 +749,14 @@ func calculateCategoryScore(rule CategoryRule, assignments []AssignmentScoreMeta
 	for _, assignment := range assignments {
 		record := grades[assignment.ID]
 		record.MaxPoints = assignment.MaxPoints
-		if !countsTowardAssignmentAverage(record) {
+		if rule.SchemeKey != "extra-credit" && !countsTowardAssignmentAverage(record) {
 			continue
 		}
 		var percent float64
 		if rule.SchemeKey == "completion" {
 			percent = completionPercent(record, assignment.PassPercent, assignment.Anchor, assignment.Lift)
 		} else {
-			percent = effectiveAssignmentPercent(record, assignment.PassPercent, assignment.Anchor, assignment.Lift)
+			percent = effectiveAssignmentPercentForScheme(record, rule.SchemeKey, assignment.PassPercent, assignment.Anchor, assignment.Lift)
 		}
 		candidates = append(candidates, dropCandidate{id: assignment.ID, maxPoints: assignment.MaxPoints, percent: percent})
 	}
