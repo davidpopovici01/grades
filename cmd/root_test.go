@@ -1023,13 +1023,14 @@ func TestCategoriesImport(t *testing.T) {
 		"category,weight,scheme,pass_rate",
 		"Homework,40,completion,75",
 		"Exam,60,average,raw",
+		"Extra Credit,5,extra-credit,raw",
 	}, "\n")
 	if err := os.WriteFile(importPath, []byte(csvData), 0o644); err != nil {
 		t.Fatalf("write categories csv: %v", err)
 	}
 
 	out := mustRun(t, env, "", "categories", "import", importPath)
-	assertContains(t, out, "Imported 2 category row(s)")
+	assertContains(t, out, "Imported 3 category row(s)")
 
 	listed := mustRun(t, env, "", "categories", "list")
 	assertContains(t, listed, "Homework")
@@ -1040,7 +1041,12 @@ func TestCategoriesImport(t *testing.T) {
 	assertContains(t, listed, "60.0%")
 	assertContains(t, listed, "Raw average")
 	assertContains(t, listed, "raw")
-	assertContains(t, listed, "Total weight:\t100.0%")
+	assertContains(t, listed, "Extra Credit")
+	assertContains(t, listed, "Extra credit")
+	assertContains(t, listed, "+5.0% bonus")
+	assertContains(t, listed, "Regular weight:\t100.0%")
+	assertContains(t, listed, "Bonus weight:\t5.0%")
+	assertContains(t, listed, "Total weight:\t105.0%")
 }
 
 func TestCategoriesImportWithShowInOverview(t *testing.T) {

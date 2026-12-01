@@ -31,7 +31,7 @@ func TestExtraCreditWorkflowAndPowerSchoolExports(t *testing.T) {
 		}
 	}
 	if _, err := dbConn.Exec(`INSERT INTO grades(assignment_id, student_pk, score, flags_bitmask) VALUES
-		(1, ?, 80, 0), (1, ?, 80, 0), (2, ?, 110, 0), (2, ?, 0, 2)`,
+		(1, ?, 80, 0), (1, ?, 80, 0), (2, ?, 110, 0), (2, ?, NULL, 8)`,
 		aliceID, bobID, aliceID, bobID); err != nil {
 		t.Fatalf("seed extra-credit grades: %v", err)
 	}
@@ -61,6 +61,10 @@ func TestExtraCreditWorkflowAndPowerSchoolExports(t *testing.T) {
 
 	overview := mustRun(t, env, "", "overview")
 	assertNotContains(t, overview, "Missing")
+	_, makeupErr := runWithError(t, env, "", "make-up", "list", "Bob")
+	assertContains(t, makeupErr, "has no active make-up assignments")
+	_, redoErr := runWithError(t, env, "", "redo", "list", "Bob")
+	assertContains(t, redoErr, "has no active redo assignments")
 
 	exported := mustRun(t, env, "y\ny\n", "categories", "export")
 	assertContains(t, exported, "Weight of Total Grade:\t+5.0% bonus")
