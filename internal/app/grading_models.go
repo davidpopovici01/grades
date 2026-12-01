@@ -544,6 +544,9 @@ func effectiveAssignmentPercent(record GradeRecord, passPercent sql.NullFloat64,
 }
 
 func effectiveAssignmentPercentForScheme(record GradeRecord, schemeKey string, passPercent sql.NullFloat64, anchor, lift float64) float64 {
+	if schemeKey == "extra-credit" {
+		passPercent = sql.NullFloat64{Float64: 0, Valid: true}
+	}
 	percent := effectiveAssignmentPercent(record, passPercent, anchor, lift)
 	if schemeKey == "extra-credit" && percent < 100 {
 		return 100

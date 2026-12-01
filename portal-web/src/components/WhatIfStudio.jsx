@@ -65,7 +65,9 @@ function effectiveAssignmentPercent(item) {
 }
 
 function effectiveAssignmentPercentForScheme(item, schemeKey) {
-  const percent = effectiveAssignmentPercent(item);
+  const percent = effectiveAssignmentPercent(
+    schemeKey === 'extra-credit' ? { ...item, passPercent: null } : item
+  );
   return schemeKey === 'extra-credit' ? Math.max(percent, 100) : percent;
 }
 

@@ -22,8 +22,8 @@ func TestExtraCreditWorkflowAndPowerSchoolExports(t *testing.T) {
 		`UPDATE course_year_terms SET scheme_id = 1 WHERE course_year_id = 1 AND term_id = 1`,
 		`INSERT INTO category_grading_policies(course_year_id, term_id, category_id, scheme_key, default_pass_percent) VALUES
 			(1, 1, 1, 'average', 0), (1, 1, 2, 'extra-credit', 0)`,
-		`INSERT INTO assignments(assignment_id, course_year_id, term_id, category_id, title, max_points) VALUES
-			(1, 1, 1, 1, 'Unit Exam', 100), (2, 1, 1, 2, 'Bonus Challenge', 100)`,
+		`INSERT INTO assignments(assignment_id, course_year_id, term_id, category_id, title, max_points, pass_percent) VALUES
+			(1, 1, 1, 1, 'Unit Exam', 100, NULL), (2, 1, 1, 2, 'Bonus Challenge', 100, 80)`,
 	}
 	for _, statement := range statements {
 		if _, err := dbConn.Exec(statement); err != nil {
