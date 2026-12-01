@@ -635,7 +635,7 @@ func (a *App) buildPortalStudentSnapshot(courseName, termName string, courseYear
 			value := detail.Grade.PassPercent.Float64
 			passPercent = &value
 		}
-		currentPercent := effectiveAssignmentPercent(detail.Grade, detail.Grade.PassPercent, detail.Anchor, detail.Lift)
+		currentPercent := effectiveAssignmentPercentForScheme(detail.Grade, detail.SchemeKey, detail.Grade.PassPercent, detail.Anchor, detail.Lift)
 		item.Assignments = append(item.Assignments, portalAssignmentSnapshot{
 			AssignmentID:        detail.AssignmentID,
 			Title:               detail.Title,
@@ -713,10 +713,7 @@ func portalCategorySnapshots(rules []CategoryRule, details []portalAssignmentDet
 		if rule.DefaultPassPercent.Valid {
 			passPercent = rule.DefaultPassPercent.Float64
 		}
-		weightLabel := ""
-		if rule.HasWeight {
-			weightLabel = fmt.Sprintf("%.1f%%", rule.WeightPercent)
-		}
+		weightLabel := categoryWeightLabel(rule)
 		scoreLabel := ""
 		if included {
 			scoreLabel = fmt.Sprintf("%.1f%%", score)
@@ -761,16 +758,16 @@ func portalCategoryScoreWithDrops(rule CategoryRule, items []portalAssignmentDet
 		if portalAssignmentHasEntry(item.Grade) {
 			hasEntry = true
 		}
-		if !countsTowardAssignmentAverage(item.Grade) {
+		if rule.SchemeKey != "extra-credit" && !countsTowardAssignmentAverage(item.Grade) {
 			continue
 		}
 		candidates = append(candidates, dropCandidate{
 			id:        item.AssignmentID,
 			maxPoints: item.Grade.MaxPoints,
-			percent:   effectiveAssignmentPercent(item.Grade, item.Grade.PassPercent, item.Anchor, item.Lift),
+			percent:   effectiveAssignmentPercentForScheme(item.Grade, rule.SchemeKey, item.Grade.PassPercent, item.Anchor, item.Lift),
 		})
 	}
-	if !hasEntry || len(candidates) == 0 {
+	if (rule.SchemeKey != "extra-credit" && !hasEntry) || len(candidates) == 0 {
 		return 0, false, nil
 	}
 	dropped := dropLowestIDs(candidates, rule.DropLowest)
@@ -813,6 +810,9 @@ func portalAssignmentHasEntry(record GradeRecord) bool {
 func portalImprovementTips(details []portalAssignmentDetail, visibleByCategory map[int]bool, categories []portalCategorySnapshot, cutoff int) []string {
 	var tips []string
 	for _, item := range details {
+		if item.SchemeKey == "extra-credit" {
+			continue
+		}
 		// Skip assignments before the overview cutoff.
 		if cutoff > 0 && item.AssignmentID <= cutoff {
 			continue

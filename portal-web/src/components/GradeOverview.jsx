@@ -115,7 +115,7 @@ export function GradeOverview({ grades, children }) {
                       )}
                     </td>
                     <td className="px-6 py-3 text-right">
-                      {cat.hasWeight ? `${cat.weightPercent.toFixed(0)}%` : '—'}
+                      {cat.weightLabel || '—'}
                     </td>
                     <td className="px-6 py-3 text-right font-medium">
                       {formatPercent(cat.score)}

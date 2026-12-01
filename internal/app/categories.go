@@ -21,6 +21,9 @@ func categoryDefaultShowInOverview(name string) bool {
 }
 
 func (r CategoryRule) IsVisibleInOverview() bool {
+	if r.SchemeKey == "extra-credit" {
+		return false
+	}
 	if r.ShowInOverview.Valid {
 		return r.ShowInOverview.Bool
 	}
@@ -43,9 +46,9 @@ func (a *App) ListCategories() error {
 	tw := tabwriter.NewWriter(a.out, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(tw, "Category\tWeight\tScoring\tDefault pass\tDrop lowest\tOverview")
 	for _, rule := range rules {
-		weightLabel := "unweighted"
-		if rule.HasWeight {
-			weightLabel = fmt.Sprintf("%.1f%%", rule.WeightPercent)
+		weightLabel := categoryWeightLabel(rule)
+		if weightLabel == "" {
+			weightLabel = "unweighted"
 		}
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", rule.CategoryName, weightLabel, categoryScoringLabel(rule), passPercentLabel(rule.DefaultPassPercent, true), dropLowestLabel(rule.DropLowest), categoryOverviewLabel(rule))
 	}
@@ -53,11 +56,11 @@ func (a *App) ListCategories() error {
 		return err
 	}
 
-	total, err := a.categoryWeightTotal(ctx.CourseYearID, ctx.TermID)
+	regularWeight, bonusWeight, err := a.categoryWeightTotals(ctx.CourseYearID, ctx.TermID)
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(a.out, "Total weight:\t%.1f%%\n", total)
+	a.printCategoryWeightTotals(regularWeight, bonusWeight)
 	return nil
 }
 
@@ -85,14 +88,14 @@ func (a *App) SetCategoryWeight(value, rawWeight string) error {
 		schemeID, categoryID, weight); err != nil {
 		return err
 	}
-	total, err := a.categoryWeightTotal(ctx.CourseYearID, ctx.TermID)
+	regularWeight, bonusWeight, err := a.categoryWeightTotals(ctx.CourseYearID, ctx.TermID)
 	if err != nil {
 		return err
 	}
 	fmt.Fprintf(a.out, "Set category weight: %s = %.1f%%\n", categoryName, weight)
-	fmt.Fprintf(a.out, "Total weight:\t%.1f%%\n", total)
-	if total > 100 {
-		fmt.Fprintln(a.out, "Warning: category weights are over 100%.")
+	a.printCategoryWeightTotals(regularWeight, bonusWeight)
+	if regularWeight > 100 {
+		fmt.Fprintln(a.out, "Warning: regular category weights are over 100%.")
 	}
 	return nil
 }
@@ -276,20 +279,30 @@ func (a *App) ensureCourseTermScheme(courseYearID, termID int) (int, error) {
 	return scheme, nil
 }
 
-func (a *App) categoryWeightTotal(courseYearID, termID int) (float64, error) {
-	var total sql.NullFloat64
+func (a *App) categoryWeightTotals(courseYearID, termID int) (float64, float64, error) {
+	var regularWeight, bonusWeight float64
 	if err := a.db.QueryRow(`
-		SELECT SUM(category_scheme_weights.weight_percent)
+		SELECT COALESCE(SUM(CASE WHEN COALESCE(category_grading_policies.scheme_key, 'average') = 'extra-credit' THEN 0 ELSE category_scheme_weights.weight_percent END), 0),
+		       COALESCE(SUM(CASE WHEN COALESCE(category_grading_policies.scheme_key, 'average') = 'extra-credit' THEN category_scheme_weights.weight_percent ELSE 0 END), 0)
 		FROM course_year_terms
 		JOIN category_scheme_weights ON category_scheme_weights.scheme_id = course_year_terms.scheme_id
+		LEFT JOIN category_grading_policies
+		  ON category_grading_policies.course_year_id = course_year_terms.course_year_id
+		 AND category_grading_policies.term_id = course_year_terms.term_id
+		 AND category_grading_policies.category_id = category_scheme_weights.category_id
 		WHERE course_year_terms.course_year_id = ? AND course_year_terms.term_id = ?`,
-		courseYearID, termID).Scan(&total); err != nil {
-		return 0, err
+		courseYearID, termID).Scan(&regularWeight, &bonusWeight); err != nil {
+		return 0, 0, err
 	}
-	if !total.Valid {
-		return 0, nil
+	return regularWeight, bonusWeight, nil
+}
+
+func (a *App) printCategoryWeightTotals(regularWeight, bonusWeight float64) {
+	if bonusWeight > 0 {
+		fmt.Fprintf(a.out, "Regular weight:\t%.1f%%\n", regularWeight)
+		fmt.Fprintf(a.out, "Bonus weight:\t%.1f%%\n", bonusWeight)
 	}
-	return total.Float64, nil
+	fmt.Fprintf(a.out, "Total weight:\t%.1f%%\n", regularWeight+bonusWeight)
 }
 
 func (a *App) categoryPolicy(courseYearID, termID, categoryID int) (CategoryRule, bool, error) {
@@ -375,9 +388,21 @@ func categoryScoringLabel(rule CategoryRule) string {
 		return "Raw average"
 	case "total-points":
 		return "Total points"
+	case "extra-credit":
+		return "Extra credit"
 	default:
 		return "Raw average"
 	}
+}
+
+func categoryWeightLabel(rule CategoryRule) string {
+	if !rule.HasWeight {
+		return ""
+	}
+	if rule.SchemeKey == "extra-credit" {
+		return fmt.Sprintf("+%.1f%% bonus", rule.WeightPercent)
+	}
+	return fmt.Sprintf("%.1f%%", rule.WeightPercent)
 }
 
 func categoryOverviewLabel(rule CategoryRule) string {
@@ -840,10 +865,10 @@ func (a *App) CopyCategoriesFromYear(name string) error {
 	}
 
 	fmt.Fprintf(a.out, "Copied %d category policies and %d weights from %s.\n", len(policies), weightsCopied, srcName)
-	total, err := a.categoryWeightTotal(ctx.CourseYearID, ctx.TermID)
+	regularWeight, bonusWeight, err := a.categoryWeightTotals(ctx.CourseYearID, ctx.TermID)
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(a.out, "Total weight:\t%.1f%%\n", total)
+	a.printCategoryWeightTotals(regularWeight, bonusWeight)
 	return nil
 }

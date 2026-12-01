@@ -64,13 +64,18 @@ function effectiveAssignmentPercent(item) {
   return percent;
 }
 
-function dropLowestIds(items, n) {
+function effectiveAssignmentPercentForScheme(item, schemeKey) {
+  const percent = effectiveAssignmentPercent(item);
+  return schemeKey === 'extra-credit' ? Math.max(percent, 100) : percent;
+}
+
+function dropLowestIds(items, n, schemeKey) {
   const candidates = items
-    .filter(countsTowardAverage)
+    .filter((item) => schemeKey === 'extra-credit' || countsTowardAverage(item))
     .map((item) => ({
       id: item.assignmentId ?? item.id,
       maxPoints: item.maxPoints,
-      percent: effectiveAssignmentPercent(item),
+      percent: effectiveAssignmentPercentForScheme(item, schemeKey),
     }));
   if (n <= 0 || candidates.length <= 1) return new Set();
   candidates.sort((a, b) =>
@@ -81,10 +86,21 @@ function dropLowestIds(items, n) {
 
 function computeCategoryScore(items, schemeKey, dropLowest = 0) {
   let hasEntry = false;
-  const dropped = dropLowestIds(items, dropLowest);
+  const dropped = dropLowestIds(items, dropLowest, schemeKey);
   const isDropped = (item) => dropped.has(item.assignmentId ?? item.id);
 
   switch (schemeKey) {
+    case 'extra-credit': {
+      if (items.length === 0) return null;
+      let total = 0;
+      let count = 0;
+      for (const item of items) {
+        if (isDropped(item)) continue;
+        total += effectiveAssignmentPercentForScheme(item, schemeKey);
+        count++;
+      }
+      return count > 0 ? total / count : null;
+    }
     case 'completion': {
       if (items.length === 0) return null;
       let total = 0;
@@ -226,8 +242,11 @@ export function WhatIfStudio({ grades }) {
       setFormError('Enter max points greater than 0.');
       return;
     }
-    if (!scenarioScore.trim() || !Number.isFinite(score) || score < 0 || score > max) {
-      setFormError('Enter a score between 0 and the max points.');
+    const aboveMax = score > max && category.schemeKey !== 'extra-credit';
+    if (!scenarioScore.trim() || !Number.isFinite(score) || score < 0 || aboveMax) {
+      setFormError(category.schemeKey === 'extra-credit'
+        ? 'Enter a non-negative score.'
+        : 'Enter a score between 0 and the max points.');
       return;
     }
 
@@ -443,7 +462,7 @@ export function WhatIfStudio({ grades }) {
                     )}
                   </td>
                   <td className="px-6 py-3 text-right">
-                    {cat.hasWeight ? `${cat.weightPercent.toFixed(0)}%` : '—'}
+                    {cat.weightLabel || '—'}
                   </td>
                   <td className="px-6 py-3 text-right text-gray-500">
                     {cat._baseScore !== null ? formatPercent(cat._baseScore) : '—'}

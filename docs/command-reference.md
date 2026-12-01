@@ -136,7 +136,9 @@ grades categories copy-year    # copies last year's setup
 grades categories list         # review
 ```
 
-For `import`, the CSV columns are `category`, `weight`, `scheme`, `pass_rate`, `show_in_overview`, `drop_lowest`. `scheme` is `completion` (needs a `pass_rate` like `80`) or `average` (use `pass_rate` = `raw`); `weight` is a plain number of percent (e.g. `40`); `show_in_overview` is `TRUE`/`FALSE` (blank keeps the default); `drop_lowest` is a non-negative integer (blank or `0` keeps everything). Rows whose first cell starts with `#` are ignored.
+For `import`, the CSV columns are `category`, `weight`, `scheme`, `pass_rate`, `show_in_overview`, `drop_lowest`. Schemes are `completion` (needs a `pass_rate` like `80`), `average` or `total-points` (use `pass_rate` = `raw`), and `extra-credit` (also use `raw`). `weight` is a plain number of percent (e.g. `40`); `show_in_overview` is `TRUE`/`FALSE` (blank keeps the default); `drop_lowest` is a non-negative integer (blank or `0` keeps everything). Rows whose first cell starts with `#` are ignored.
+
+An `extra-credit` category counts ungraded work and scores up to 100% as a 100% baseline, preserves scores above 100%, and retains its weight in the normalized overall calculation. The baseline slightly boosts regular grades below 100% rather than leaving them unchanged. Its PowerSchool exports include 100 extra points. See [Grading Rules](grading-rules.md#extra-credit-categories) for the exact formula.
 
 ## Assignments
 

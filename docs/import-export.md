@@ -185,7 +185,9 @@ This exports every new or modified category in the current course and term. Unch
 
 Each category gets its own PowerSchool-style CSV with the category name as both the assignment name and category/type. Every active student's score is their category total percentage on a 100-point scale, formatted to two decimals. The calculation uses the same curves, pass rates, penalties, missing-work rules, grading schemes, and drop-lowest settings as the category totals view.
 
-The console output includes the category's configured weight as a percentage of the total grade and highlights changed student scores. Inactive students, and students with no countable entries in the category, have blank score cells.
+The console output includes the category's configured weight as a percentage of the total grade and highlights changed student scores. Inactive students, and students with no countable entries in the category, have blank score cells. Extra-credit categories are the exception: active students receive at least the `100.00` baseline whenever the category has assignments.
+
+For an `extra-credit` category, both assignment and category-total CSVs set `Points Possible: 100.0` and `Extra Points: 100.0`, allowing scores through 200. In PowerSchool, create the matching extra-credit category with the same weight used in the CLI, and import the category-total CSV into that category. The school's grade scale must permit category totals above 100%; otherwise PowerSchool may cap the bonus. See [PowerSchool's assignment documentation](https://ps.powerschool-docs.com/powerteacher-pro/latest/working-with-assignments) for how Points Possible and Extra Points determine the maximum accepted score.
 
 Confirm each export as with assignment exports. A rejected category remains pending, and the command continues with the other pending categories. Category tracking is separate for each course and term.
 
@@ -262,9 +264,13 @@ Example:
 - student score `17`
 - exported score `85.00`
 
+#### Extra-Credit Assignments
+
+Extra-credit scores use the same raw percentage calculation but are floored at `100.00`. For example, an ungraded or missing entry exports as `100.00`, a raw score of `80` out of `100` also exports as `100.00`, and a raw score of `110` exports as `110.00`. The CSV includes `Extra Points:,100.0,` so PowerSchool accepts the above-100 score.
+
 ### Zero And Blank Behavior
 
-Active students export as `0.00` when the assignment contributes zero, including:
+Outside extra-credit categories, active students export as `0.00` when the assignment contributes zero, including:
 
 - missing
 - scoreless late

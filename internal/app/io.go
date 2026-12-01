@@ -292,13 +292,16 @@ func (a *App) rosterSetupRows() ([][]string, error) {
 	return out, rows.Err()
 }
 
+const extraCreditExportPoints = 100.0
+
 type assignmentExportMeta struct {
-	Title      string
-	Category   string
-	CourseName string
-	DueDate    string
-	DueDateRaw string
-	MaxPoints  float64
+	Title       string
+	Category    string
+	CourseName  string
+	DueDate     string
+	DueDateRaw  string
+	MaxPoints   float64
+	ExtraPoints float64
 }
 
 type assignmentExportRow struct {
@@ -377,6 +380,9 @@ func (a *App) exportAssignmentByID(assignmentID, termID, courseYearID int, file 
 	fmt.Fprintf(a.out, "Assignment Name:\t%s\n", document.Meta.Title)
 	fmt.Fprintf(a.out, "Category:\t%s\n", document.Meta.Category)
 	fmt.Fprintf(a.out, "Max Points:\t100.0\n")
+	if document.Meta.ExtraPoints > 0 {
+		fmt.Fprintf(a.out, "Extra Points:\t%.1f\n", document.Meta.ExtraPoints)
+	}
 
 	if strings.TrimSpace(file) == "" {
 		file, err = a.defaultAssignmentExportPath(document.Meta.Title)
@@ -416,20 +422,29 @@ func (a *App) exportAssignmentByID(assignmentID, termID, courseYearID int, file 
 func (a *App) exportAssignmentMeta(assignmentID int) (assignmentExportMeta, error) {
 	var meta assignmentExportMeta
 	var dueDate sql.NullString
+	var schemeKey string
 	err := a.db.QueryRow(`
 		SELECT assignments.title,
 		       categories.name,
 		       courses.name,
 		       assignments.assigned_date,
-		       CAST(assignments.max_points AS REAL)
+		       CAST(assignments.max_points AS REAL),
+		       COALESCE(category_grading_policies.scheme_key, 'average')
 		FROM assignments
 		JOIN categories ON categories.category_id = assignments.category_id
 		JOIN course_years ON course_years.course_year_id = assignments.course_year_id
 		JOIN courses ON courses.course_id = course_years.course_id
+		LEFT JOIN category_grading_policies
+		  ON category_grading_policies.course_year_id = assignments.course_year_id
+		 AND category_grading_policies.term_id = assignments.term_id
+		 AND category_grading_policies.category_id = assignments.category_id
 		WHERE assignments.assignment_id = ?`, assignmentID).
-		Scan(&meta.Title, &meta.Category, &meta.CourseName, &dueDate, &meta.MaxPoints)
+		Scan(&meta.Title, &meta.Category, &meta.CourseName, &dueDate, &meta.MaxPoints, &schemeKey)
 	if err != nil {
 		return assignmentExportMeta{}, err
+	}
+	if schemeKey == "extra-credit" {
+		meta.ExtraPoints = extraCreditExportPoints
 	}
 	if dueDate.Valid && strings.TrimSpace(dueDate.String) != "" {
 		meta.DueDate = dueDate.String
@@ -474,7 +489,7 @@ func renderAssignmentExportCSV(meta assignmentExportMeta, rows []assignmentExpor
 		{"Assignment Name:", meta.Title, ""},
 		{"Due Date:", meta.DueDate, ""},
 		{"Points Possible:", "100.0", ""},
-		{"Extra Points:", "0.0", ""},
+		{"Extra Points:", fmt.Sprintf("%.1f", meta.ExtraPoints), ""},
 		{"Score Type:", "POINTS", ""},
 		{"Student Num", "Student Name", "Score"},
 	}
@@ -504,6 +519,8 @@ func hashAssignmentExport(meta assignmentExportMeta, rows []assignmentExportRow)
 	buffer.WriteString(meta.CourseName)
 	buffer.WriteString("\n")
 	buffer.WriteString(fmt.Sprintf("%.4f", meta.MaxPoints))
+	buffer.WriteString("\n")
+	buffer.WriteString(fmt.Sprintf("%.4f", meta.ExtraPoints))
 	buffer.WriteString("\n")
 	buffer.WriteString(meta.DueDateRaw)
 	buffer.WriteString("\n")
@@ -584,7 +601,7 @@ func powerschoolExportScore(record GradeRecord, schemeKey, status string, anchor
 	if !strings.EqualFold(status, "active") {
 		return ""
 	}
-	effective := effectiveAssignmentPercent(record, record.PassPercent, anchor, lift)
+	effective := effectiveAssignmentPercentForScheme(record, schemeKey, record.PassPercent, anchor, lift)
 	return strconv.FormatFloat(effective, 'f', 2, 64)
 }
 

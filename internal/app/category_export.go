@@ -107,6 +107,9 @@ func (a *App) buildCategoryExportDocuments(termID, courseYearID int) ([]category
 			DueDate:    time.Now().Format("2006-01-02"),
 			MaxPoints:  100,
 		}
+		if rule.SchemeKey == "extra-credit" {
+			meta.ExtraPoints = extraCreditExportPoints
+		}
 		csvBytes, err := renderAssignmentExportCSV(meta, rows)
 		if err != nil {
 			return nil, err
@@ -188,12 +191,15 @@ func (a *App) exportCategory(courseYearID, termID int, item categoryExportDocume
 	document := item.Document
 	fmt.Fprintf(a.out, "Assignment Name:\t%s\n", document.Meta.Title)
 	fmt.Fprintf(a.out, "Category:\t%s\n", document.Meta.Category)
-	weight := "unweighted"
-	if item.Rule.HasWeight {
-		weight = fmt.Sprintf("%.1f%%", item.Rule.WeightPercent)
+	weight := categoryWeightLabel(item.Rule)
+	if weight == "" {
+		weight = "unweighted"
 	}
 	fmt.Fprintf(a.out, "Weight of Total Grade:\t%s\n", weight)
 	fmt.Fprintln(a.out, "Max Points:\t100.0")
+	if document.Meta.ExtraPoints > 0 {
+		fmt.Fprintf(a.out, "Extra Points:\t%.1f\n", document.Meta.ExtraPoints)
+	}
 
 	file, err := a.defaultCategoryExportPath(courseYearID, termID, document.Meta.Title)
 	if err != nil {
