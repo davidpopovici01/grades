@@ -499,7 +499,7 @@ func (a *App) ImportCategories(file string) error {
 			if !exists && record.Scheme == "" && schemeKey == "completion" && !passPercent.Valid {
 				passPercent = sql.NullFloat64{Float64: 80, Valid: true}
 			}
-			if rule.SchemeKey != "" && record.Scheme == "" {
+			if rule.SchemeKey != "" {
 				schemeKey = rule.SchemeKey
 			}
 			if err := a.upsertCategoryPolicy(ctx.CourseYearID, ctx.TermID, categoryID, schemeKey, passPercent); err != nil {

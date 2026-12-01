@@ -1216,7 +1216,8 @@ func (a *App) redoAssignmentsForStudent(studentID string) (Student, []redoAssign
 		       COALESCE(grades.flags_bitmask, 0),
 		       assignments.max_points,
 		       COALESCE(grades.redo_count, 0),
-		       COALESCE(assignments.pass_percent, category_grading_policies.default_pass_percent, 80)
+		       COALESCE(assignments.pass_percent, category_grading_policies.default_pass_percent, 80),
+		       COALESCE(category_grading_policies.scheme_key, 'average')
 		FROM assignments
 		JOIN categories ON categories.category_id = assignments.category_id
 		LEFT JOIN grades ON grades.assignment_id = assignments.assignment_id AND grades.student_pk = ?
@@ -1241,10 +1242,14 @@ func (a *App) redoAssignmentsForStudent(studentID string) (Student, []redoAssign
 	for rows.Next() {
 		var item redoAssignment
 		var passPercent sql.NullFloat64
-		if err := rows.Scan(&item.ID, &item.Title, &item.Category, &item.Record.Score, &item.Record.Flags, &item.Record.MaxPoints, &item.Record.RedoCount, &passPercent); err != nil {
+		var schemeKey string
+		if err := rows.Scan(&item.ID, &item.Title, &item.Category, &item.Record.Score, &item.Record.Flags, &item.Record.MaxPoints, &item.Record.RedoCount, &passPercent, &schemeKey); err != nil {
 			return Student{}, nil, "", err
 		}
 		item.Record.PassPercent = passPercent
+		if schemeKey == "extra-credit" {
+			continue
+		}
 		if hasPendingRedo(item.Record, passPercent) {
 			assignments = append(assignments, item)
 		}
@@ -1290,7 +1295,8 @@ func (a *App) makeupAssignmentsForStudent(studentID string) (Student, []makeupAs
 		       COALESCE(grades.flags_bitmask, 0),
 		       assignments.max_points,
 		       COALESCE(grades.redo_count, 0),
-		       COALESCE(assignments.pass_percent, category_grading_policies.default_pass_percent, 80)
+		       COALESCE(assignments.pass_percent, category_grading_policies.default_pass_percent, 80),
+		       COALESCE(category_grading_policies.scheme_key, 'average')
 		FROM assignments
 		JOIN categories ON categories.category_id = assignments.category_id
 		LEFT JOIN grades ON grades.assignment_id = assignments.assignment_id AND grades.student_pk = ?
@@ -1315,10 +1321,14 @@ func (a *App) makeupAssignmentsForStudent(studentID string) (Student, []makeupAs
 	for rows.Next() {
 		var item makeupAssignment
 		var passPercent sql.NullFloat64
-		if err := rows.Scan(&item.ID, &item.Title, &item.Category, &item.Record.Score, &item.Record.Flags, &item.Record.MaxPoints, &item.Record.RedoCount, &passPercent); err != nil {
+		var schemeKey string
+		if err := rows.Scan(&item.ID, &item.Title, &item.Category, &item.Record.Score, &item.Record.Flags, &item.Record.MaxPoints, &item.Record.RedoCount, &passPercent, &schemeKey); err != nil {
 			return Student{}, nil, "", err
 		}
 		item.Record.PassPercent = passPercent
+		if schemeKey == "extra-credit" {
+			continue
+		}
 		if needsMakeup(item.Record) || hasPendingRedo(item.Record, passPercent) {
 			assignments = append(assignments, item)
 		}
