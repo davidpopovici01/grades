@@ -270,10 +270,13 @@ func (a *App) FillOverallBonus(raw string) error {
 		if _, exists := bonuses[student.ID]; exists {
 			continue
 		}
-		if err := a.storeOverallBonus(ctx.CourseYearID, ctx.TermID, student.ID, bonus); err != nil {
+		inserted, err := a.insertBlankOverallBonus(ctx.CourseYearID, ctx.TermID, student.ID, bonus)
+		if err != nil {
 			return err
 		}
-		count++
+		if inserted {
+			count++
+		}
 	}
 	label := "entries"
 	if count == 1 {
@@ -281,6 +284,21 @@ func (a *App) FillOverallBonus(raw string) error {
 	}
 	fmt.Fprintf(a.out, "Filled %d blank extra-credit %s with %s\n", count, label, overallBonusLabel(bonus))
 	return nil
+}
+
+func (a *App) insertBlankOverallBonus(courseYearID, termID, studentID int, bonus float64) (bool, error) {
+	if bonus == 0 {
+		return false, nil
+	}
+	result, err := a.db.Exec(`
+		INSERT INTO student_overall_bonuses(course_year_id, term_id, student_pk, bonus_points)
+		VALUES (?, ?, ?, ?)
+		ON CONFLICT(course_year_id, term_id, student_pk) DO NOTHING`, courseYearID, termID, studentID, bonus)
+	if err != nil {
+		return false, err
+	}
+	inserted, err := result.RowsAffected()
+	return inserted > 0, err
 }
 
 func (a *App) ListOverallBonuses() error {

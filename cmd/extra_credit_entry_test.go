@@ -87,4 +87,13 @@ func TestExtraCreditFillEnterOnlyFillsBlankBonuses(t *testing.T) {
 	if got := overallBonusForTestStudent(t, env, "Bob", "Zhang"); got != 0.5 {
 		t.Fatalf("refilled Bob bonus = %v; want 0.5", got)
 	}
+
+	zero := mustRun(t, env, "", "extra-credit", "fill", "enter", "0")
+	assertContains(t, zero, "Filled 0 blank extra-credit entries with +0.0 pts")
+	if got := overallBonusForTestStudent(t, env, "Alice", "Brown"); got != 2 {
+		t.Fatalf("zero fill changed Alice's bonus: %v", got)
+	}
+	if got := overallBonusForTestStudent(t, env, "Bob", "Zhang"); got != 0.5 {
+		t.Fatalf("zero fill changed Bob's bonus: %v", got)
+	}
 }
