@@ -262,7 +262,6 @@ type snapshotAssignment struct {
 	CategoryID   int      `json:"categoryId"`
 	CategoryName string   `json:"categoryName"`
 	MaxPoints    int      `json:"maxPoints"`
-	SchemeKey    string   `json:"schemeKey"`
 	PassPercent  *float64 `json:"passPercent"`
 	Score        *float64 `json:"score"`
 	Flags        []string `json:"flags"`
@@ -273,21 +272,19 @@ type snapshotGrades struct {
 	FirstName     string               `json:"firstName"`
 	LastName      string               `json:"lastName"`
 	ChineseName   string               `json:"chineseName"`
+	RegularTotal  float64              `json:"regularTotal"`
+	BonusPoints   float64              `json:"bonusPoints"`
 	WeightedTotal float64              `json:"weightedTotal"`
 	LetterGrade   string               `json:"letterGrade"`
 	Assignments   []snapshotAssignment `json:"assignments"`
 }
 
-// pendingAction mirrors the CLI gradebook rules, except optional extra credit
-// never needs action. A missing flag otherwise always means missing (the CLI
-// stores it as score 0 + flag), and redo is pending when the score is missing
-// or below the pass rate — including an unflagged failing score
-// (hasPendingRedo in grades.go). An explicit redo flag with no score is pending
-// even when the category has no pass rate.
+// pendingAction mirrors the CLI gradebook rules: a missing flag always means
+// missing (the CLI stores it as score 0 + flag), and redo is pending when the
+// score is missing or below the pass rate — including an unflagged failing
+// score (hasPendingRedo in grades.go). An explicit redo flag with no score is
+// pending even when the category has no pass rate.
 func pendingAction(a snapshotAssignment) (missing, redo bool) {
-	if a.SchemeKey == "extra-credit" {
-		return false, false
-	}
 	cheat, passFlag, hasRedo := false, false, false
 	for _, f := range a.Flags {
 		switch f {
@@ -417,6 +414,8 @@ func (s *Server) handleAdminCourseRoutes(w http.ResponseWriter, r *http.Request)
 				"firstName":     snap.FirstName,
 				"lastName":      snap.LastName,
 				"chineseName":   snap.ChineseName,
+				"regularTotal":  snap.RegularTotal,
+				"bonusPoints":   snap.BonusPoints,
 				"weightedTotal": snap.WeightedTotal,
 				"letterGrade":   snap.LetterGrade,
 				"missing":       missing,

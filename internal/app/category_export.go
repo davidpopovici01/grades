@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -75,6 +76,10 @@ func (a *App) buildCategoryExportDocuments(termID, courseYearID int) ([]category
 	if err != nil {
 		return nil, err
 	}
+	bonuses, err := a.overallBonusesForCourseTerm(courseYearID, termID)
+	if err != nil {
+		return nil, err
+	}
 	var courseName string
 	if err := a.db.QueryRow(`
 		SELECT courses.name
@@ -84,14 +89,37 @@ func (a *App) buildCategoryExportDocuments(termID, courseYearID int) ([]category
 		return nil, err
 	}
 
+	bonusCategories := 0
+	for _, rule := range rules {
+		if rule.SchemeKey == "extra-credit" {
+			bonusCategories++
+		}
+	}
+	if bonusCategories > 1 {
+		return nil, errors.New("configure only one extra-credit category for PowerSchool")
+	}
+
 	documents := make([]categoryExportDocument, 0, len(rules))
 	for _, rule := range rules {
+		isBonus := rule.SchemeKey == "extra-credit"
+		if isBonus && (!rule.HasWeight || rule.WeightPercent <= 0) {
+			return nil, fmt.Errorf("extra-credit category %s needs a positive PowerSchool weight", rule.CategoryName)
+		}
 		rows := make([]assignmentExportRow, 0, len(students))
 		for _, student := range students {
 			score := ""
-			value := scores[student.ID][rule.CategoryID]
-			if strings.EqualFold(statuses[student.ID], "active") && value.Included {
-				score = strconv.FormatFloat(value.Percent, 'f', 2, 64)
+			if strings.EqualFold(statuses[student.ID], "active") {
+				if isBonus {
+					grade := calculateOverallGrade(rules, scores[student.ID], bonuses[student.ID])
+					if grade.HasGrade {
+						score = strconv.FormatFloat(powerSchoolBonusScore(grade, rule.WeightPercent), 'f', 2, 64)
+					}
+				} else {
+					value := scores[student.ID][rule.CategoryID]
+					if value.Included {
+						score = strconv.FormatFloat(value.Percent, 'f', 2, 64)
+					}
+				}
 			}
 			rows = append(rows, assignmentExportRow{
 				StudentID:      student.ID,
@@ -107,8 +135,8 @@ func (a *App) buildCategoryExportDocuments(termID, courseYearID int) ([]category
 			DueDate:    time.Now().Format("2006-01-02"),
 			MaxPoints:  100,
 		}
-		if rule.SchemeKey == "extra-credit" {
-			meta.ExtraPoints = extraCreditExportPoints
+		if isBonus {
+			meta.ExtraPoints = requiredExtraPoints(rows)
 		}
 		csvBytes, err := renderAssignmentExportCSV(meta, rows)
 		if err != nil {
@@ -125,6 +153,24 @@ func (a *App) buildCategoryExportDocuments(termID, courseYearID int) ([]category
 		})
 	}
 	return documents, nil
+}
+
+func powerSchoolBonusScore(grade overallGrade, bonusWeight float64) float64 {
+	if grade.RegularWeight == 0 {
+		return grade.BonusPoints
+	}
+	return grade.RegularTotal + grade.BonusPoints*(grade.RegularWeight+bonusWeight)/bonusWeight
+}
+
+func requiredExtraPoints(rows []assignmentExportRow) float64 {
+	maxScore := 100.0
+	for _, row := range rows {
+		score, err := strconv.ParseFloat(row.Score, 64)
+		if err == nil && score > maxScore {
+			maxScore = score
+		}
+	}
+	return math.Ceil(maxScore - 100)
 }
 
 func (a *App) categoryExportRoster(termID, courseYearID int) ([]Student, map[int]string, error) {

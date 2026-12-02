@@ -21,9 +21,6 @@ func categoryDefaultShowInOverview(name string) bool {
 }
 
 func (r CategoryRule) IsVisibleInOverview() bool {
-	if r.SchemeKey == "extra-credit" {
-		return false
-	}
 	if r.ShowInOverview.Valid {
 		return r.ShowInOverview.Bool
 	}
@@ -298,11 +295,10 @@ func (a *App) categoryWeightTotals(courseYearID, termID int) (float64, float64, 
 }
 
 func (a *App) printCategoryWeightTotals(regularWeight, bonusWeight float64) {
+	fmt.Fprintf(a.out, "Total weight:\t%.1f%%\n", regularWeight)
 	if bonusWeight > 0 {
-		fmt.Fprintf(a.out, "Regular weight:\t%.1f%%\n", regularWeight)
-		fmt.Fprintf(a.out, "Bonus weight:\t%.1f%%\n", bonusWeight)
+		fmt.Fprintf(a.out, "PowerSchool extra-credit weight:\t%.1f%%\n", bonusWeight)
 	}
-	fmt.Fprintf(a.out, "Total weight:\t%.1f%%\n", regularWeight+bonusWeight)
 }
 
 func (a *App) categoryPolicy(courseYearID, termID, categoryID int) (CategoryRule, bool, error) {
@@ -400,7 +396,7 @@ func categoryWeightLabel(rule CategoryRule) string {
 		return ""
 	}
 	if rule.SchemeKey == "extra-credit" {
-		return fmt.Sprintf("+%.1f%% bonus", rule.WeightPercent)
+		return fmt.Sprintf("PS weight %.1f%%", rule.WeightPercent)
 	}
 	return fmt.Sprintf("%.1f%%", rule.WeightPercent)
 }

@@ -237,7 +237,9 @@ export function AdminCourseDetail({ courseYearId, termId, onUnpublished }) {
               <thead className="bg-gray-50 text-gray-600">
                 <tr>
                   <th className="text-left px-4 py-3 font-medium sticky left-0 bg-gray-50 min-w-40">Student</th>
-                  <th className="text-center px-3 py-3 font-medium">Total</th>
+                  <th className="text-center px-3 py-3 font-medium">Regular</th>
+                  <th className="text-center px-3 py-3 font-medium">Extra credit</th>
+                  <th className="text-center px-3 py-3 font-medium">Final</th>
                   {orderedAssignments.map((a) => (
                     <th key={a.id} className="text-center px-3 py-3 font-medium min-w-24" title={`${a.title} (${a.categoryName}, ${a.maxPoints} pts)`}>
                       <div className="max-w-28 truncate mx-auto">{a.title}</div>
@@ -264,6 +266,12 @@ export function AdminCourseDetail({ courseYearId, termId, onUnpublished }) {
                           </span>
                         )}
                       </div>
+                    </td>
+                    <td className="px-3 py-2 text-center whitespace-nowrap text-gray-600">
+                      {formatPercent(student.regularTotal)}
+                    </td>
+                    <td className="px-3 py-2 text-center whitespace-nowrap text-green-700">
+                      +{(student.bonusPoints || 0).toFixed(1)} pts
                     </td>
                     <td className="px-3 py-2 text-center whitespace-nowrap">
                       <span className="font-medium text-gray-900">{formatPercent(student.weightedTotal)}</span>

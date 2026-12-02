@@ -1043,10 +1043,9 @@ func TestCategoriesImport(t *testing.T) {
 	assertContains(t, listed, "raw")
 	assertContains(t, listed, "Extra Credit")
 	assertContains(t, listed, "Extra credit")
-	assertContains(t, listed, "+5.0% bonus")
-	assertContains(t, listed, "Regular weight:\t100.0%")
-	assertContains(t, listed, "Bonus weight:\t5.0%")
-	assertContains(t, listed, "Total weight:\t105.0%")
+	assertContains(t, listed, "PS weight 5.0%")
+	assertContains(t, listed, "PowerSchool extra-credit weight:\t5.0%")
+	assertContains(t, listed, "Total weight:\t100.0%")
 }
 
 func TestCategoriesImportWithShowInOverview(t *testing.T) {
@@ -1770,7 +1769,9 @@ func TestStudentsShowUsesNameLookupAndShowsDetailedBreakdown(t *testing.T) {
 
 	out := mustRun(t, env, "", "students", "show", "Ali", "Brown")
 	assertContains(t, out, "Alice Brown")
-	assertContains(t, out, "GPA (weighted total):\t66.0%")
+	assertContains(t, out, "Regular weighted total:\t66.0%")
+	assertContains(t, out, "Overall extra credit:\t+0.0 pts")
+	assertContains(t, out, "Final total:\t66.0%")
 	assertContains(t, out, "Category Totals")
 	assertContains(t, out, "Homework")
 	assertContains(t, out, "Exam")

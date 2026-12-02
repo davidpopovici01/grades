@@ -1,128 +1,155 @@
 package app
 
 import (
-	"database/sql"
 	"math"
-	"strings"
+	"path/filepath"
 	"testing"
+
+	"github.com/davidpopovici01/grades/internal/db"
+	"github.com/davidpopovici01/grades/internal/migrate"
 )
 
-func TestExtraCreditCategoryScore(t *testing.T) {
-	assignments := []AssignmentScoreMeta{{ID: 1, MaxPoints: 100, Anchor: 100, Lift: 1}}
-	rule := CategoryRule{SchemeKey: "extra-credit"}
-	tests := []struct {
-		name   string
-		grades map[int]GradeRecord
-		want   float64
-	}{
-		{name: "no grade row", grades: nil, want: 100},
-		{name: "missing", grades: map[int]GradeRecord{1: {Flags: flagMissing}}, want: 100},
-		{name: "below baseline", grades: map[int]GradeRecord{1: {Score: sql.NullFloat64{Float64: 80, Valid: true}}}, want: 100},
-		{name: "above baseline", grades: map[int]GradeRecord{1: {Score: sql.NullFloat64{Float64: 110, Valid: true}}}, want: 110},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			got, included := calculateCategoryScore(rule, assignments, tc.grades)
-			if !included || math.Abs(got-tc.want) > 1e-9 {
-				t.Fatalf("calculateCategoryScore() = %v, %t; want %v, true", got, included, tc.want)
-			}
-		})
-	}
-}
-
-func TestExtraCreditPreservesAbove100WithAssignmentPassRate(t *testing.T) {
-	record := GradeRecord{Score: sql.NullFloat64{Float64: 110, Valid: true}, MaxPoints: 100}
-	passPercent := sql.NullFloat64{Float64: 80, Valid: true}
-	if got := effectiveAssignmentPercentForScheme(record, "extra-credit", passPercent, 100, 1); math.Abs(got-110) > 1e-9 {
-		t.Fatalf("effectiveAssignmentPercentForScheme() = %v; want 110", got)
-	}
-}
-
-func TestExtraCreditCategoryAveragesBaselinedAssignments(t *testing.T) {
-	assignments := []AssignmentScoreMeta{
-		{ID: 1, MaxPoints: 100, Anchor: 100, Lift: 1},
-		{ID: 2, MaxPoints: 100, Anchor: 100, Lift: 1},
-	}
-	grades := map[int]GradeRecord{
-		1: {Score: sql.NullFloat64{Float64: 120, Valid: true}},
-		2: {Score: sql.NullFloat64{Float64: 80, Valid: true}},
-	}
-	got, included := calculateCategoryScore(CategoryRule{SchemeKey: "extra-credit"}, assignments, grades)
-	if !included || got != 110 {
-		t.Fatalf("calculateCategoryScore() = %v, %t; want 110, true", got, included)
-	}
-}
-
-func TestExtraCreditCategoryWithoutAssignmentsIsInactive(t *testing.T) {
-	if got, included := calculateCategoryScore(CategoryRule{SchemeKey: "extra-credit"}, nil, nil); included || got != 0 {
-		t.Fatalf("calculateCategoryScore() = %v, %t; want 0, false", got, included)
-	}
-}
-
-func TestPortalExtraCreditMatchesCLICategoryScore(t *testing.T) {
-	rule := CategoryRule{SchemeKey: "extra-credit"}
-	assignments := []AssignmentScoreMeta{{ID: 1, MaxPoints: 100, Anchor: 100, Lift: 1}}
-	grades := map[int]GradeRecord{1: {Score: sql.NullFloat64{Float64: 110, Valid: true}}}
-	items := []portalAssignmentDetail{{
-		AssignmentID: 1,
-		studentAssignmentDetail: studentAssignmentDetail{
-			Anchor: 100,
-			Lift:   1,
-			Grade:  GradeRecord{Score: sql.NullFloat64{Float64: 110, Valid: true}, MaxPoints: 100},
-		},
-	}}
-	cliScore, cliIncluded := calculateCategoryScore(rule, assignments, grades)
-	portalScore, portalIncluded := portalCategoryScore(rule, items)
-	if cliScore != portalScore || cliIncluded != portalIncluded {
-		t.Fatalf("CLI = %v, %t; portal = %v, %t", cliScore, cliIncluded, portalScore, portalIncluded)
-	}
-}
-
-func TestPortalExtraCreditWeightedTotalUsesNormalizedWeights(t *testing.T) {
+func TestOverallBonusAddsDirectlyToRegularTotal(t *testing.T) {
 	rules := []CategoryRule{
 		{CategoryID: 1, CategoryName: "Exam", WeightPercent: 100, HasWeight: true, SchemeKey: "average"},
-		{CategoryID: 2, CategoryName: "Extra Credit", WeightPercent: 5, HasWeight: true, SchemeKey: "extra-credit"},
+		{CategoryID: 2, CategoryName: "Extra Credit", WeightPercent: 1, HasWeight: true, SchemeKey: "extra-credit"},
 	}
+	scores := map[int]categoryScoreValue{
+		1: {Percent: 89, Included: true},
+		2: {Percent: 1000, Included: true},
+	}
+	withBonus := calculateOverallGrade(rules, scores, 1)
+	if withBonus.RegularTotal != 89 || withBonus.Total != 90 || withBonus.RegularWeight != 100 || !withBonus.HasGrade {
+		t.Fatalf("unexpected grade with bonus: %+v", withBonus)
+	}
+	withoutBonus := calculateOverallGrade(rules, scores, 0)
+	if withoutBonus.Total != 89 {
+		t.Fatalf("zero bonus changed regular total: %+v", withoutBonus)
+	}
+}
+
+func TestOverallBonusUsesActiveRegularWeights(t *testing.T) {
+	rules := []CategoryRule{
+		{CategoryID: 1, WeightPercent: 50, HasWeight: true, SchemeKey: "average"},
+		{CategoryID: 2, WeightPercent: 50, HasWeight: true, SchemeKey: "average"},
+	}
+	scores := map[int]categoryScoreValue{
+		1: {Percent: 80, Included: true},
+		2: {Percent: 100, Included: true},
+	}
+	grade := calculateOverallGrade(rules, scores, 2)
+	if grade.RegularTotal != 90 || grade.Total != 92 || grade.RegularWeight != 100 {
+		t.Fatalf("unexpected weighted grade: %+v", grade)
+	}
+}
+
+func TestOverallBonusWithoutRegularGrades(t *testing.T) {
+	rules := []CategoryRule{{CategoryID: 1, WeightPercent: 100, HasWeight: true, SchemeKey: "average"}}
+	withoutBonus := calculateOverallGrade(rules, nil, 0)
+	if withoutBonus.HasGrade {
+		t.Fatal("no regular grade and zero bonus should not have a total")
+	}
+	withBonus := calculateOverallGrade(rules, nil, 2)
+	if !withBonus.HasGrade || withBonus.Total != 2 || withBonus.RegularWeight != 0 {
+		t.Fatalf("unexpected bonus-only grade: %+v", withBonus)
+	}
+}
+
+func TestPowerSchoolCompatibilityScoreReconstructsDirectBonus(t *testing.T) {
 	tests := []struct {
-		name       string
-		extraGrade GradeRecord
-		want       float64
+		name        string
+		grade       overallGrade
+		bonusWeight float64
+		wantScore   float64
 	}{
-		{name: "baseline boosts below 100 regular grade", extraGrade: GradeRecord{Flags: flagMissing, MaxPoints: 100}, want: 8500.0 / 105.0},
-		{name: "above 100 earns larger boost", extraGrade: GradeRecord{Score: sql.NullFloat64{Float64: 110, Valid: true}, MaxPoints: 100}, want: 8550.0 / 105.0},
+		{name: "one percent bonus", grade: overallGrade{RegularTotal: 89, RegularWeight: 100, BonusPoints: 1, Total: 90, HasGrade: true}, bonusWeight: 1, wantScore: 190},
+		{name: "zero bonus is neutral", grade: overallGrade{RegularTotal: 89, RegularWeight: 100, Total: 89, HasGrade: true}, bonusWeight: 1, wantScore: 89},
+		{name: "different fixed weight", grade: overallGrade{RegularTotal: 89, RegularWeight: 100, BonusPoints: 1, Total: 90, HasGrade: true}, bonusWeight: 5, wantScore: 110},
+		{name: "bonus without regular grade", grade: overallGrade{BonusPoints: 2, Total: 2, HasGrade: true}, bonusWeight: 1, wantScore: 2},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			details := []portalAssignmentDetail{
-				{AssignmentID: 1, CategoryID: 1, studentAssignmentDetail: studentAssignmentDetail{Anchor: 100, Lift: 1, Grade: GradeRecord{Score: sql.NullFloat64{Float64: 80, Valid: true}, MaxPoints: 100}}},
-				{AssignmentID: 2, CategoryID: 2, studentAssignmentDetail: studentAssignmentDetail{SchemeKey: "extra-credit", Anchor: 100, Lift: 1, Grade: tc.extraGrade}},
+			got := powerSchoolBonusScore(tc.grade, tc.bonusWeight)
+			if math.Abs(got-tc.wantScore) > 1e-9 {
+				t.Fatalf("powerSchoolBonusScore() = %v; want %v", got, tc.wantScore)
 			}
-			categories, total, _, _, _ := portalCategorySnapshots(rules, details)
-			if math.Abs(total-tc.want) > 1e-9 {
-				t.Fatalf("weighted total = %.12f; want %.12f", total, tc.want)
-			}
-			if categories[1].WeightLabel != "+5.0% bonus" {
-				t.Fatalf("extra-credit weight label = %q", categories[1].WeightLabel)
-			}
-			if categories[1].ShowInOverview {
-				t.Fatal("optional extra-credit category must not produce overview actions")
-			}
-			tips := portalImprovementTips(details, map[int]bool{1: true, 2: false}, categories, 0)
-			for _, tip := range tips {
-				if strings.Contains(tip, "Bonus") || strings.Contains(tip, "Extra Credit") {
-					t.Fatalf("unexpected optional-work action: %q", tip)
+			if tc.grade.RegularWeight > 0 {
+				reconstructed := (tc.grade.RegularWeight*tc.grade.RegularTotal + tc.bonusWeight*got) / (tc.grade.RegularWeight + tc.bonusWeight)
+				if math.Abs(reconstructed-tc.grade.Total) > 1e-9 {
+					t.Fatalf("PowerSchool formula reconstructed %v; want %v", reconstructed, tc.grade.Total)
 				}
 			}
 		})
 	}
 }
 
-func TestAssignmentExportHashIncludesExtraPoints(t *testing.T) {
-	meta := assignmentExportMeta{Title: "Extra Credit", MaxPoints: 100}
-	regularHash := hashAssignmentExport(meta, nil)
-	meta.ExtraPoints = extraCreditExportPoints
-	bonusHash := hashAssignmentExport(meta, nil)
-	if regularHash == bonusHash {
-		t.Fatal("changing extra points must invalidate the export hash")
+func TestRequiredExtraPoints(t *testing.T) {
+	rows := []assignmentExportRow{{Score: "89.00"}, {Score: "190.00"}, {Score: ""}}
+	if got := requiredExtraPoints(rows); got != 90 {
+		t.Fatalf("requiredExtraPoints() = %v; want 90", got)
+	}
+	if got := requiredExtraPoints([]assignmentExportRow{{Score: "100.00"}, {Score: "80.00"}}); got != 0 {
+		t.Fatalf("requiredExtraPoints() below 100 = %v; want 0", got)
+	}
+}
+
+func TestPortalSnapshotIncludesOverallBonus(t *testing.T) {
+	portalApp, home := newPortalTestApp(t)
+	defer portalApp.Close()
+	conn, err := db.Open(filepath.Join(home, "grades.db"))
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	if err := migrate.Up(conn); err != nil {
+		conn.Close()
+		t.Fatalf("migrate: %v", err)
+	}
+	statements := []string{
+		`INSERT INTO terms(term_id, name, start_date, end_date) VALUES (1, 'Fall 2026', '2026-08-15', '2026-12-20')`,
+		`INSERT INTO courses(course_id, name) VALUES (1, 'APCSA')`,
+		`INSERT INTO course_years(course_year_id, course_id, name) VALUES (1, 1, 'APCSA 2026-27')`,
+		`INSERT INTO course_year_terms(course_year_id, term_id) VALUES (1, 1)`,
+		`INSERT INTO sections(section_id, course_year_id, name) VALUES (1, 1, '12A')`,
+		`INSERT INTO categories(category_id, name) VALUES (1, 'Exam'), (2, 'Extra Credit')`,
+		`INSERT INTO students(student_pk, first_name, last_name) VALUES (1, 'Alice', 'Brown')`,
+		`INSERT INTO section_enrollments(section_id, student_pk, term_id, start_date, status) VALUES (1, 1, 1, '2026-08-15', 'active')`,
+		`INSERT INTO category_schemes(scheme_id, name) VALUES (1, 'Default')`,
+		`INSERT INTO category_scheme_weights(scheme_id, category_id, weight_percent) VALUES (1, 1, 100), (1, 2, 1)`,
+		`UPDATE course_year_terms SET scheme_id = 1 WHERE course_year_id = 1 AND term_id = 1`,
+		`INSERT INTO category_grading_policies(course_year_id, term_id, category_id, scheme_key, default_pass_percent) VALUES (1, 1, 1, 'average', 0), (1, 1, 2, 'extra-credit', 0)`,
+		`INSERT INTO assignments(assignment_id, course_year_id, term_id, category_id, title, max_points) VALUES (1, 1, 1, 1, 'Exam 1', 100)`,
+		`INSERT INTO grades(assignment_id, student_pk, score, flags_bitmask) VALUES (1, 1, 89, 0)`,
+		`INSERT INTO student_overall_bonuses(course_year_id, term_id, student_pk, bonus_points) VALUES (1, 1, 1, 1)`,
+	}
+	for _, statement := range statements {
+		if _, err := conn.Exec(statement); err != nil {
+			conn.Close()
+			t.Fatalf("seed statement failed: %v", err)
+		}
+	}
+	conn.Close()
+
+	portalApp.v.Set("context.year", "2026-27")
+	portalApp.v.Set("context.term_id", 1)
+	portalApp.v.Set("context.course_year_id", 1)
+	if err := portalApp.v.WriteConfig(); err != nil {
+		t.Fatalf("write config: %v", err)
+	}
+	snapshot, err := portalApp.buildPortalCourseSnapshot(1, 1)
+	if err != nil {
+		t.Fatalf("build portal snapshot: %v", err)
+	}
+	if len(snapshot.Students) != 1 {
+		t.Fatalf("got %d students; want 1", len(snapshot.Students))
+	}
+	grades := snapshot.Students[0]
+	if grades.RegularTotal != 89 || grades.BonusPoints != 1 || grades.WeightedTotal != 90 {
+		t.Fatalf("unexpected portal totals: regular=%v bonus=%v final=%v", grades.RegularTotal, grades.BonusPoints, grades.WeightedTotal)
+	}
+	if grades.WeightedTotalLabel != "90.0%" || grades.BonusPointsLabel != "+1.0 pts" {
+		t.Fatalf("unexpected portal labels: %+v", grades)
+	}
+	if len(grades.Categories) != 2 || grades.Categories[1].ScoreLabel != "+1.0 pts" || grades.Categories[1].WeightLabel != "PS weight 1.0%" {
+		t.Fatalf("unexpected bonus category snapshot: %+v", grades.Categories)
 	}
 }

@@ -185,9 +185,17 @@ This exports every new or modified category in the current course and term. Unch
 
 Each category gets its own PowerSchool-style CSV with the category name as both the assignment name and category/type. Every active student's score is their category total percentage on a 100-point scale, formatted to two decimals. The calculation uses the same curves, pass rates, penalties, missing-work rules, grading schemes, and drop-lowest settings as the category totals view.
 
-The console output includes the category's configured weight as a percentage of the total grade and highlights changed student scores. Inactive students, and students with no countable entries in the category, have blank score cells. Extra-credit categories are the exception: active students receive at least the `100.00` baseline whenever the category has assignments.
+The console output includes the category's configured weight as a percentage of the total grade and highlights changed student scores. Inactive students, and students with no countable entries in the category, have blank score cells.
 
-For an `extra-credit` category, both assignment and category-total CSVs set `Points Possible: 100.0` and `Extra Points: 100.0`, allowing scores through 200. In PowerSchool, create the matching extra-credit category with the same weight used in the CLI, and import the category-total CSV into that category. The school's grade scale must permit category totals above 100%; otherwise PowerSchool may cap the bonus. See [PowerSchool's assignment documentation](https://ps.powerschool-docs.com/powerteacher-pro/latest/working-with-assignments) for how Points Possible and Extra Points determine the maximum accepted score.
+### Overall Extra-Credit Export
+
+An `extra-credit` category exports one PowerSchool assignment for per-student overall bonuses. No corresponding CLI assignment is needed. The score is calculated so PowerSchool's normalized category result equals the student's regular total plus their overall bonus. Zero-bonus students export their regular total, so the category is neutral; inactive students remain blank.
+
+Create one PowerSchool category with one assignment matching the exported name. Give the category a fixed positive weight and use the same weight in the CLI. This weight does not control the bonus amount and does not need to change as bonuses change.
+
+The CSV uses `Points Possible: 100.0`. `Extra Points` is calculated from the largest exported score as `max(0, ceil(maximum score - 100))`. For example, with regular weights totaling 100, an Extra Credit weight of 1, a regular total of 89, and a 1-point bonus, the generated assignment score is `190.00` and Extra Points is `90.0`, producing a PowerSchool final total of `90`.
+
+The grade scale must permit the generated category score above 100. After the first import, compare PowerSchool's final total with the website/CLI final total. See [PowerSchool's assignment documentation](https://ps.powerschool-docs.com/powerteacher-pro/latest/working-with-assignments) for how Points Possible and Extra Points determine the maximum accepted score.
 
 Confirm each export as with assignment exports. A rejected category remains pending, and the command continues with the other pending categories. Category tracking is separate for each course and term.
 
@@ -264,13 +272,9 @@ Example:
 - student score `17`
 - exported score `85.00`
 
-#### Extra-Credit Assignments
-
-Extra-credit scores use the same raw percentage calculation but are floored at `100.00`. For example, an ungraded or missing entry exports as `100.00`, a raw score of `80` out of `100` also exports as `100.00`, and a raw score of `110` exports as `110.00`. The CSV includes `Extra Points:,100.0,` so PowerSchool accepts the above-100 score.
-
 ### Zero And Blank Behavior
 
-Outside extra-credit categories, active students export as `0.00` when the assignment contributes zero, including:
+Active students export as `0.00` when an ordinary assignment contributes zero, including:
 
 - missing
 - scoreless late

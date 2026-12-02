@@ -292,8 +292,6 @@ func (a *App) rosterSetupRows() ([][]string, error) {
 	return out, rows.Err()
 }
 
-const extraCreditExportPoints = 100.0
-
 type assignmentExportMeta struct {
 	Title       string
 	Category    string
@@ -422,29 +420,20 @@ func (a *App) exportAssignmentByID(assignmentID, termID, courseYearID int, file 
 func (a *App) exportAssignmentMeta(assignmentID int) (assignmentExportMeta, error) {
 	var meta assignmentExportMeta
 	var dueDate sql.NullString
-	var schemeKey string
 	err := a.db.QueryRow(`
 		SELECT assignments.title,
 		       categories.name,
 		       courses.name,
 		       assignments.assigned_date,
-		       CAST(assignments.max_points AS REAL),
-		       COALESCE(category_grading_policies.scheme_key, 'average')
+		       CAST(assignments.max_points AS REAL)
 		FROM assignments
 		JOIN categories ON categories.category_id = assignments.category_id
 		JOIN course_years ON course_years.course_year_id = assignments.course_year_id
 		JOIN courses ON courses.course_id = course_years.course_id
-		LEFT JOIN category_grading_policies
-		  ON category_grading_policies.course_year_id = assignments.course_year_id
-		 AND category_grading_policies.term_id = assignments.term_id
-		 AND category_grading_policies.category_id = assignments.category_id
 		WHERE assignments.assignment_id = ?`, assignmentID).
-		Scan(&meta.Title, &meta.Category, &meta.CourseName, &dueDate, &meta.MaxPoints, &schemeKey)
+		Scan(&meta.Title, &meta.Category, &meta.CourseName, &dueDate, &meta.MaxPoints)
 	if err != nil {
 		return assignmentExportMeta{}, err
-	}
-	if schemeKey == "extra-credit" {
-		meta.ExtraPoints = extraCreditExportPoints
 	}
 	if dueDate.Valid && strings.TrimSpace(dueDate.String) != "" {
 		meta.DueDate = dueDate.String
@@ -549,7 +538,6 @@ func (a *App) assignmentExportRows(assignmentID, termID, courseYearID int) ([]as
 		       assignments.max_points,
 		       COALESCE(assignment_curves.anchor_percent, 100),
 		       COALESCE(assignment_curves.lift_percent, 1),
-		       COALESCE(category_grading_policies.scheme_key, 'average'),
 		       COALESCE(assignments.pass_percent, category_grading_policies.default_pass_percent)
 		FROM section_enrollments
 		JOIN sections ON sections.section_id = section_enrollments.section_id
@@ -576,9 +564,8 @@ func (a *App) assignmentExportRows(assignmentID, termID, courseYearID int) ([]as
 		var passPercent sql.NullFloat64
 		var maxPoints int
 		var anchor, lift float64
-		var schemeKey string
 		var flags int
-		if err := rows.Scan(&studentID, &powerSchoolNum, &lastName, &chineseName, &firstName, &status, &score, &flags, &maxPoints, &anchor, &lift, &schemeKey, &passPercent); err != nil {
+		if err := rows.Scan(&studentID, &powerSchoolNum, &lastName, &chineseName, &firstName, &status, &score, &flags, &maxPoints, &anchor, &lift, &passPercent); err != nil {
 			return nil, err
 		}
 		record := GradeRecord{Score: score, Flags: flags, MaxPoints: maxPoints, PassPercent: passPercent}
@@ -586,7 +573,7 @@ func (a *App) assignmentExportRows(assignmentID, termID, courseYearID int) ([]as
 			StudentID:      studentID,
 			PowerSchoolNum: powerSchoolNum,
 			StudentName:    formatPowerSchoolExportName(lastName, chineseName, firstName),
-			Score:          powerschoolExportScore(record, schemeKey, status, anchor, normalizeStoredLift(lift)),
+			Score:          powerschoolExportScore(record, status, anchor, normalizeStoredLift(lift)),
 		})
 	}
 	return out, rows.Err()
@@ -597,11 +584,11 @@ func formatPowerSchoolExportName(lastName, chineseName, firstName string) string
 	return fmt.Sprintf("%s, %s", lastName, right)
 }
 
-func powerschoolExportScore(record GradeRecord, schemeKey, status string, anchor, lift float64) string {
+func powerschoolExportScore(record GradeRecord, status string, anchor, lift float64) string {
 	if !strings.EqualFold(status, "active") {
 		return ""
 	}
-	effective := effectiveAssignmentPercentForScheme(record, schemeKey, record.PassPercent, anchor, lift)
+	effective := effectiveAssignmentPercent(record, record.PassPercent, anchor, lift)
 	return strconv.FormatFloat(effective, 'f', 2, 64)
 }
 

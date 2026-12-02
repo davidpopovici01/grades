@@ -64,20 +64,13 @@ function effectiveAssignmentPercent(item) {
   return percent;
 }
 
-function effectiveAssignmentPercentForScheme(item, schemeKey) {
-  const percent = effectiveAssignmentPercent(
-    schemeKey === 'extra-credit' ? { ...item, passPercent: null } : item
-  );
-  return schemeKey === 'extra-credit' ? Math.max(percent, 100) : percent;
-}
-
-function dropLowestIds(items, n, schemeKey) {
+function dropLowestIds(items, n) {
   const candidates = items
-    .filter((item) => schemeKey === 'extra-credit' || countsTowardAverage(item))
+    .filter(countsTowardAverage)
     .map((item) => ({
       id: item.assignmentId ?? item.id,
       maxPoints: item.maxPoints,
-      percent: effectiveAssignmentPercentForScheme(item, schemeKey),
+      percent: effectiveAssignmentPercent(item),
     }));
   if (n <= 0 || candidates.length <= 1) return new Set();
   candidates.sort((a, b) =>
@@ -88,21 +81,10 @@ function dropLowestIds(items, n, schemeKey) {
 
 function computeCategoryScore(items, schemeKey, dropLowest = 0) {
   let hasEntry = false;
-  const dropped = dropLowestIds(items, dropLowest, schemeKey);
+  const dropped = dropLowestIds(items, dropLowest);
   const isDropped = (item) => dropped.has(item.assignmentId ?? item.id);
 
   switch (schemeKey) {
-    case 'extra-credit': {
-      if (items.length === 0) return null;
-      let total = 0;
-      let count = 0;
-      for (const item of items) {
-        if (isDropped(item)) continue;
-        total += effectiveAssignmentPercentForScheme(item, schemeKey);
-        count++;
-      }
-      return count > 0 ? total / count : null;
-    }
     case 'completion': {
       if (items.length === 0) return null;
       let total = 0;
@@ -144,25 +126,26 @@ function computeCategoryScore(items, schemeKey, dropLowest = 0) {
   }
 }
 
-function computeWeightedTotal(categories) {
+function computeWeightedTotal(categories, bonusPoints = 0) {
   let totalWeight = 0;
   let weightedSum = 0;
   for (const cat of categories) {
+    if (cat.schemeKey === 'extra-credit') continue;
     if (cat.hasWeight && cat._score !== null) {
       totalWeight += cat.weightPercent;
       weightedSum += (cat._score / 100) * cat.weightPercent;
     }
   }
-  if (totalWeight === 0) return null;
-  return (weightedSum / totalWeight) * 100;
+  if (totalWeight === 0) return bonusPoints > 0 ? bonusPoints : null;
+  return (weightedSum / totalWeight) * 100 + bonusPoints;
 }
 
 export function WhatIfStudio({ grades }) {
+  const scenarioCategories = grades?.categories?.filter((cat) => cat.schemeKey !== 'extra-credit') || [];
   const [scenarios, setScenarios] = useState([]);
-  // Default to the first category. WhatIfStudio mounts with grades already
-  // loaded and remounts per course (key prop), so an initializer suffices.
+  // WhatIfStudio mounts with grades loaded and remounts per course.
   const [selectedCategory, setSelectedCategory] = useState(() =>
-    grades?.categories?.length > 0 ? String(grades.categories[0].categoryId) : ''
+    scenarioCategories.length > 0 ? String(scenarioCategories[0].categoryId) : ''
   );
   const [scenarioTitle, setScenarioTitle] = useState('');
   const [scenarioMax, setScenarioMax] = useState('');
@@ -208,14 +191,15 @@ export function WhatIfStudio({ grades }) {
   }, [grades, scenarios]);
 
   const projectedTotal = useMemo(() => {
-    return computeWeightedTotal(projectedCategories);
-  }, [projectedCategories]);
+    return computeWeightedTotal(projectedCategories, grades?.bonusPoints || 0);
+  }, [projectedCategories, grades?.bonusPoints]);
 
   const currentTotal = useMemo(() => {
     return computeWeightedTotal(
-      projectedCategories.map((cat) => ({ ...cat, _score: cat._baseScore }))
+      projectedCategories.map((cat) => ({ ...cat, _score: cat._baseScore })),
+      grades?.bonusPoints || 0
     );
-  }, [projectedCategories]);
+  }, [projectedCategories, grades?.bonusPoints]);
 
   if (!grades) {
     return (
@@ -244,11 +228,8 @@ export function WhatIfStudio({ grades }) {
       setFormError('Enter max points greater than 0.');
       return;
     }
-    const aboveMax = score > max && category.schemeKey !== 'extra-credit';
-    if (!scenarioScore.trim() || !Number.isFinite(score) || score < 0 || aboveMax) {
-      setFormError(category.schemeKey === 'extra-credit'
-        ? 'Enter a non-negative score.'
-        : 'Enter a score between 0 and the max points.');
+    if (!scenarioScore.trim() || !Number.isFinite(score) || score < 0 || score > max) {
+      setFormError('Enter a score between 0 and the max points.');
       return;
     }
 
@@ -324,7 +305,7 @@ export function WhatIfStudio({ grades }) {
               }}
               className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
             >
-              {grades.categories.map((cat) => (
+              {scenarioCategories.map((cat) => (
                 <option key={cat.categoryId} value={cat.categoryId}>
                   {cat.categoryName}
                 </option>
