@@ -34,6 +34,10 @@ grades extra-credit list
 
 The CLI, student website, teacher/admin website, and What-If calculators show regular total, bonus points, and final total without treating the bonus as an assignment.
 
+### Upgrading From Assignment-Based Extra Credit
+
+On the first startup after upgrading, the app backfills any previous assignment-based extra-credit contribution into each student's overall bonus using the old normalized-weight formula. This preserves the previous final total. The backfill runs once per course and term, prints how many students were migrated, and never overwrites an existing overall bonus. The old assignments remain stored for audit purposes but no longer affect grades.
+
 ### PowerSchool Compatibility Category
 
 PowerSchool needs one dedicated Extra Credit category containing one generated assignment. Configure the category with a fixed positive weight, such as 1%, and configure the same value in the CLI:

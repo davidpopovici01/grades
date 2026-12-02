@@ -123,6 +123,11 @@ func NewWithClass(in io.Reader, out, errOut io.Writer, class string) (*App, erro
 		return nil, err
 	}
 	trace.mark("load profile")
+	if err := app.backfillLegacyExtraCredit(); err != nil {
+		_ = conn.Close()
+		return nil, err
+	}
+	trace.mark("backfill extra credit")
 
 	return app, nil
 }

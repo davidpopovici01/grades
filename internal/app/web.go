@@ -609,7 +609,7 @@ func (a *App) buildPortalStudentSnapshot(courseName, termName string, courseYear
 	categorySnapshots, regularTotal, weightedTotal, weightedLabel, activeCategoryCount, droppedByAssignment := portalCategorySnapshots(rules, details, bonusPoints)
 	showInOverviewByCategory := map[int]bool{}
 	for _, rule := range rules {
-		showInOverviewByCategory[rule.CategoryID] = rule.IsVisibleInOverview() && rule.SchemeKey != "extra-credit"
+		showInOverviewByCategory[rule.CategoryID] = rule.IsVisibleInOverview()
 	}
 	username, _ := a.studentPortalUsername(student.ID)
 	item := portalStudentSnapshot{
@@ -737,7 +737,7 @@ func portalCategorySnapshots(rules []CategoryRule, details []portalAssignmentDet
 			scoreLabel = fmt.Sprintf("%.1f%%", score)
 			activeCategories++
 		}
-		showInOverview := rule.IsVisibleInOverview() && !isBonus
+		showInOverview := rule.IsVisibleInOverview()
 		snapshots = append(snapshots, portalCategorySnapshot{
 			CategoryID:         rule.CategoryID,
 			CategoryName:       rule.CategoryName,
@@ -847,7 +847,7 @@ func portalImprovementTips(details []portalAssignmentDetail, visibleByCategory m
 		if !categories[idx].Included {
 			continue
 		}
-		if !categories[idx].ShowInOverview {
+		if !categories[idx].ShowInOverview || categories[idx].SchemeKey == "extra-credit" {
 			continue
 		}
 		if lowest == nil || categories[idx].Score < lowest.Score {

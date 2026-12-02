@@ -134,6 +134,7 @@ func Down(db *sql.DB) error {
 		`DROP TABLE IF EXISTS submission_attempts;`,
 		`DROP TABLE IF EXISTS submission_policies;`,
 		`DROP TABLE IF EXISTS student_accounts;`,
+		`DROP TABLE IF EXISTS legacy_extra_credit_backfills;`,
 		`DROP TABLE IF EXISTS student_overall_bonuses;`,
 		`DROP TABLE IF EXISTS assignments;`,
 		`DROP TABLE IF EXISTS category_grading_policies;`,

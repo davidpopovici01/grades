@@ -39,6 +39,9 @@ func calculateOverallGrade(rules []CategoryRule, scores map[int]categoryScoreVal
 }
 
 func overallBonusLabel(bonusPoints float64) string {
+	if bonusPoints < 0 {
+		return fmt.Sprintf("%.1f pts", bonusPoints)
+	}
 	return fmt.Sprintf("+%.1f pts", bonusPoints)
 }
 

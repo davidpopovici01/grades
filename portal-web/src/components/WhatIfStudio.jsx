@@ -126,6 +126,11 @@ function computeCategoryScore(items, schemeKey, dropLowest = 0) {
   }
 }
 
+function formatCategoryValue(category, value) {
+  if (value === null || value === undefined) return '—';
+  return category.schemeKey === 'extra-credit' ? `+${value.toFixed(1)} pts` : formatPercent(value);
+}
+
 function computeWeightedTotal(categories, bonusPoints = 0) {
   let totalWeight = 0;
   let weightedSum = 0;
@@ -155,6 +160,9 @@ export function WhatIfStudio({ grades }) {
   const projectedCategories = useMemo(() => {
     if (!grades) return [];
     return grades.categories.map((cat) => {
+      if (cat.schemeKey === 'extra-credit') {
+        return { ...cat, _baseScore: grades.bonusPoints || 0, _score: grades.bonusPoints || 0, _scenarioCount: 0 };
+      }
       const catScenarios = scenarios.filter((s) => s.categoryId === cat.categoryId);
       const baseAssignments = grades.assignments
         .filter((a) => a.categoryId === cat.categoryId)
@@ -448,12 +456,12 @@ export function WhatIfStudio({ grades }) {
                     {cat.weightLabel || '—'}
                   </td>
                   <td className="px-6 py-3 text-right text-gray-500">
-                    {cat._baseScore !== null ? formatPercent(cat._baseScore) : '—'}
+                    {formatCategoryValue(cat, cat._baseScore)}
                   </td>
                   <td className="px-6 py-3 text-right font-medium">
                     {cat._score !== null ? (
                       <span className={cat._score > (cat._baseScore || 0) ? 'text-green-600' : cat._score < (cat._baseScore || 0) ? 'text-red-600' : 'text-gray-900'}>
-                        {formatPercent(cat._score)}
+                        {formatCategoryValue(cat, cat._score)}
                       </span>
                     ) : (
                       <span className="text-gray-400">—</span>
