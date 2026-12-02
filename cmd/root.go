@@ -118,6 +118,18 @@ func newExtraCreditCmd(a *app.App) *cobra.Command {
 		},
 	})
 	cmd.AddCommand(&cobra.Command{
+		Use:   "enter [student]",
+		Args:  cobra.MaximumNArgs(1),
+		Short: "Enter overall bonuses interactively or for one student",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			student := ""
+			if len(args) == 1 {
+				student = args[0]
+			}
+			return a.EnterOverallBonus(student)
+		},
+	})
+	cmd.AddCommand(&cobra.Command{
 		Use:   "list",
 		Args:  cobra.NoArgs,
 		Short: "List per-student overall extra-credit points",
@@ -125,6 +137,24 @@ func newExtraCreditCmd(a *app.App) *cobra.Command {
 			return a.ListOverallBonuses()
 		},
 	})
+	fillCmd := &cobra.Command{
+		Use:   "fill",
+		Short: "Fill blank overall extra-credit entries",
+		RunE:  func(cmd *cobra.Command, args []string) error { return cmd.Help() },
+	}
+	fillCmd.AddCommand(&cobra.Command{
+		Use:   "enter [score]",
+		Args:  cobra.MaximumNArgs(1),
+		Short: "Fill blank overall bonuses with one score",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			score := ""
+			if len(args) == 1 {
+				score = args[0]
+			}
+			return a.FillOverallBonus(score)
+		},
+	})
+	cmd.AddCommand(fillCmd)
 	return cmd
 }
 

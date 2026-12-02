@@ -145,10 +145,16 @@ An `extra-credit` category marks the fixed-weight PowerSchool compatibility cate
 
 ```powershell
 grades extra-credit set <student> <points>
+grades extra-credit enter [student]
+grades extra-credit fill enter [score]
 grades extra-credit list
 ```
 
 `set` changes the points added directly to the student's regular total in the current course and term. For example, a regular total of 89 with a 1-point bonus becomes 90. Set 0 to clear the bonus. `list` shows bonuses for the current section or course.
+
+`enter` searches students like `grades enter`, shows each matched student's current bonus, and prompts for a new score. Blank input keeps the current value. Interactive entry supports `done`/`quit`/`q`/`exit` and `undo`/`u`. With a student argument, it goes directly to that student's current-value prompt.
+
+`fill enter` applies one score only to students without an existing bonus row, preserving bonuses already entered. If score is omitted, it prompts for one.
 
 For PowerSchool, configure one Extra Credit category with one generated assignment and a fixed positive weight. `grades categories export` calculates the assignment score needed to reproduce the direct bonus. The website and What-If calculators show the meaningful bonus points, not that synthetic compatibility score.
 
