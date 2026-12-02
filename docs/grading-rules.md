@@ -32,6 +32,16 @@ grades extra-credit set Alice 0   # clear the bonus
 grades extra-credit list
 ```
 
+For interactive entry, use:
+
+```powershell
+grades extra-credit enter         # search students, with undo
+grades extra-credit enter Alice   # show Alice's current bonus and prompt for a score
+grades extra-credit fill enter 1  # fill only students with no existing bonus row
+```
+
+Interactive entry displays the current bonus before each score prompt. Blank input keeps the current value. `undo`/`u` restores the previous value, and `done`/`quit`/`q`/`exit` finishes. Fill preserves every existing bonus and applies its score only to students without a bonus row.
+
 The CLI, student website, teacher/admin website, and What-If calculators show regular total, bonus points, and final total without treating the bonus as an assignment.
 
 ### Upgrading From Assignment-Based Extra Credit

@@ -131,6 +131,14 @@ grades extra-credit set Bob 0.5
 grades extra-credit list
 ```
 
+Or enter bonuses interactively:
+
+```powershell
+grades extra-credit enter
+```
+
+Search for a student and the app displays their current bonus before prompting for a new score. Blank input keeps it. Use `undo`/`u` to restore the previous value and `done`/`q` to finish. `grades extra-credit enter Alice` goes directly to Alice's prompt. To give all currently blank students the same bonus without overwriting existing values, use `grades extra-credit fill enter 1`.
+
 The points add directly to the regular weighted total: Alice moves from 89 to 90. Set 0 to clear a bonus. The student and teacher websites show regular total, bonus, and final total, and What-If includes the same bonus.
 
 For PowerSchool, configure one Extra Credit category with one generated assignment and a fixed positive compatibility weight, such as 1%:
