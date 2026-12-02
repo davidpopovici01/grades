@@ -551,11 +551,17 @@ func (a *App) ShowStudent(studentID string) error {
 	if err != nil {
 		return err
 	}
-	categoryScores, weighted, err := a.categoryScoresByStudent([]Student{student}, rules)
+	categoryScores, regular, weighted, err := a.categoryGradeBreakdownByStudent([]Student{student}, rules)
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(a.out, "GPA (weighted total):\t%s\n", fallback(weighted[student.ID]))
+	bonus, err := a.overallBonusForStudent(ctx.CourseYearID, ctx.TermID, student.ID)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(a.out, "Regular weighted total:\t%s\n", fallback(regular[student.ID]))
+	fmt.Fprintf(a.out, "Overall extra credit:\t%s\n", overallBonusLabel(bonus))
+	fmt.Fprintf(a.out, "Final total:\t%s\n", fallback(weighted[student.ID]))
 
 	if len(rules) > 0 {
 		fmt.Fprintln(a.out)
@@ -641,7 +647,7 @@ func (a *App) studentAssignmentDetails(studentID int) ([]studentAssignmentDetail
 }
 
 func assignmentCountsAs(detail studentAssignmentDetail) string {
-	return fmt.Sprintf("%.1f%%", effectiveAssignmentPercentForScheme(detail.Grade, detail.SchemeKey, detail.Grade.PassPercent, detail.Anchor, detail.Lift))
+	return fmt.Sprintf("%.1f%%", effectiveAssignmentPercent(detail.Grade, detail.Grade.PassPercent, detail.Anchor, detail.Lift))
 }
 
 func studentVisibleFlags(record GradeRecord) []string {

@@ -82,6 +82,7 @@ func NewRootCmdWithClass(in io.Reader, out, errOut io.Writer, className string) 
 		newClearLateCmd(gradesApp),
 		newClearRedoCmd(gradesApp),
 		newClearCheatCmd(gradesApp),
+		newExtraCreditCmd(gradesApp),
 		legacyHidden(newGradesCmd(gradesApp)),
 		newGradebookCmd(gradesApp),
 		newOverviewCmd(gradesApp),
@@ -100,6 +101,31 @@ func NewRootCmdWithClass(in io.Reader, out, errOut io.Writer, className string) 
 	)
 
 	return rootCmd
+}
+
+func newExtraCreditCmd(a *app.App) *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "extra-credit",
+		Short: "Manage per-student overall extra-credit points",
+		RunE:  func(cmd *cobra.Command, args []string) error { return cmd.Help() },
+	}
+	cmd.AddCommand(&cobra.Command{
+		Use:   "set <student> <points>",
+		Args:  cobra.ExactArgs(2),
+		Short: "Set overall bonus points added directly to a student's total",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return a.SetOverallBonus(args[0], args[1])
+		},
+	})
+	cmd.AddCommand(&cobra.Command{
+		Use:   "list",
+		Args:  cobra.NoArgs,
+		Short: "List per-student overall extra-credit points",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return a.ListOverallBonuses()
+		},
+	})
+	return cmd
 }
 
 func newExcelReportCmd(a *app.App) *cobra.Command {

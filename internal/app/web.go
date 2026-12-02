@@ -31,6 +31,9 @@ type portalStudentSnapshot struct {
 	TermName                   string                     `json:"termName"`
 	Sections                   []string                   `json:"sections"`
 	Username                   string                     `json:"username,omitempty"`
+	RegularTotal               float64                    `json:"regularTotal"`
+	BonusPoints                float64                    `json:"bonusPoints"`
+	BonusPointsLabel           string                     `json:"bonusPointsLabel"`
 	WeightedTotal              float64                    `json:"weightedTotal"`
 	WeightedTotalLabel         string                     `json:"weightedTotalLabel"`
 	LetterGrade                string                     `json:"letterGrade"`
@@ -599,10 +602,14 @@ func (a *App) buildPortalStudentSnapshot(courseName, termName string, courseYear
 	if err != nil {
 		return portalStudentSnapshot{}, err
 	}
-	categorySnapshots, weightedTotal, weightedLabel, activeCategoryCount, droppedByAssignment := portalCategorySnapshots(rules, details)
+	bonusPoints, err := a.overallBonusForStudent(courseYearID, termID, student.ID)
+	if err != nil {
+		return portalStudentSnapshot{}, err
+	}
+	categorySnapshots, regularTotal, weightedTotal, weightedLabel, activeCategoryCount, droppedByAssignment := portalCategorySnapshots(rules, details, bonusPoints)
 	showInOverviewByCategory := map[int]bool{}
 	for _, rule := range rules {
-		showInOverviewByCategory[rule.CategoryID] = rule.IsVisibleInOverview()
+		showInOverviewByCategory[rule.CategoryID] = rule.IsVisibleInOverview() && rule.SchemeKey != "extra-credit"
 	}
 	username, _ := a.studentPortalUsername(student.ID)
 	item := portalStudentSnapshot{
@@ -615,6 +622,9 @@ func (a *App) buildPortalStudentSnapshot(courseName, termName string, courseYear
 		TermName:                   termName,
 		Sections:                   sections,
 		Username:                   username,
+		RegularTotal:               regularTotal,
+		BonusPoints:                bonusPoints,
+		BonusPointsLabel:           overallBonusLabel(bonusPoints),
 		WeightedTotal:              weightedTotal,
 		WeightedTotalLabel:         weightedLabel,
 		LetterGrade:                portalauth.AmericanLetterGrade(weightedTotal),
@@ -635,7 +645,7 @@ func (a *App) buildPortalStudentSnapshot(courseName, termName string, courseYear
 			value := detail.Grade.PassPercent.Float64
 			passPercent = &value
 		}
-		currentPercent := effectiveAssignmentPercentForScheme(detail.Grade, detail.SchemeKey, detail.Grade.PassPercent, detail.Anchor, detail.Lift)
+		currentPercent := effectiveAssignmentPercent(detail.Grade, detail.Grade.PassPercent, detail.Anchor, detail.Lift)
 		item.Assignments = append(item.Assignments, portalAssignmentSnapshot{
 			AssignmentID:        detail.AssignmentID,
 			Title:               detail.Title,
@@ -693,19 +703,26 @@ func (a *App) studentSectionsForPortal(studentID, courseYearID, termID int) ([]s
 	return out, rows.Err()
 }
 
-func portalCategorySnapshots(rules []CategoryRule, details []portalAssignmentDetail) ([]portalCategorySnapshot, float64, string, int, map[int]bool) {
+func portalCategorySnapshots(rules []CategoryRule, details []portalAssignmentDetail, bonusPoints float64) ([]portalCategorySnapshot, float64, float64, string, int, map[int]bool) {
 	assignmentsByCategory := map[int][]portalAssignmentDetail{}
 	for _, detail := range details {
 		assignmentsByCategory[detail.CategoryID] = append(assignmentsByCategory[detail.CategoryID], detail)
 	}
 	var snapshots []portalCategorySnapshot
-	weightedTotal := 0.0
-	totalWeight := 0.0
 	activeCategories := 0
 	droppedByAssignment := map[int]bool{}
+	scores := map[int]categoryScoreValue{}
 	for _, rule := range rules {
+		isBonus := rule.SchemeKey == "extra-credit"
 		items := assignmentsByCategory[rule.CategoryID]
-		score, included, dropped := portalCategoryScoreWithDrops(rule, items)
+		score, included, dropped := 0.0, false, map[int]bool(nil)
+		if isBonus {
+			score = bonusPoints
+			included = bonusPoints > 0
+		} else {
+			score, included, dropped = portalCategoryScoreWithDrops(rule, items)
+		}
+		scores[rule.CategoryID] = categoryScoreValue{Percent: score, Included: included}
 		for id := range dropped {
 			droppedByAssignment[id] = true
 		}
@@ -713,37 +730,35 @@ func portalCategorySnapshots(rules []CategoryRule, details []portalAssignmentDet
 		if rule.DefaultPassPercent.Valid {
 			passPercent = rule.DefaultPassPercent.Float64
 		}
-		weightLabel := categoryWeightLabel(rule)
 		scoreLabel := ""
-		if included {
+		if isBonus {
+			scoreLabel = overallBonusLabel(bonusPoints)
+		} else if included {
 			scoreLabel = fmt.Sprintf("%.1f%%", score)
 			activeCategories++
-			if rule.HasWeight {
-				weightedTotal += score * rule.WeightPercent
-				totalWeight += rule.WeightPercent
-			}
 		}
+		showInOverview := rule.IsVisibleInOverview() && !isBonus
 		snapshots = append(snapshots, portalCategorySnapshot{
 			CategoryID:         rule.CategoryID,
 			CategoryName:       rule.CategoryName,
 			WeightPercent:      rule.WeightPercent,
 			HasWeight:          rule.HasWeight,
-			WeightLabel:        weightLabel,
+			WeightLabel:        categoryWeightLabel(rule),
 			Score:              score,
 			ScoreLabel:         scoreLabel,
 			SchemeKey:          rule.SchemeKey,
 			DefaultPassPercent: passPercent,
 			Included:           included,
-			ShowInOverview:     rule.IsVisibleInOverview(),
+			ShowInOverview:     showInOverview,
 			DropLowest:         rule.DropLowest,
 		})
 	}
+	grade := calculateOverallGrade(rules, scores, bonusPoints)
 	weightedLabel := ""
-	if totalWeight > 0 {
-		weightedTotal /= totalWeight
-		weightedLabel = fmt.Sprintf("%.1f%%", weightedTotal)
+	if grade.HasGrade {
+		weightedLabel = fmt.Sprintf("%.1f%%", grade.Total)
 	}
-	return snapshots, weightedTotal, weightedLabel, activeCategories, droppedByAssignment
+	return snapshots, grade.RegularTotal, grade.Total, weightedLabel, activeCategories, droppedByAssignment
 }
 
 func portalCategoryScore(rule CategoryRule, items []portalAssignmentDetail) (float64, bool) {
@@ -758,16 +773,16 @@ func portalCategoryScoreWithDrops(rule CategoryRule, items []portalAssignmentDet
 		if portalAssignmentHasEntry(item.Grade) {
 			hasEntry = true
 		}
-		if rule.SchemeKey != "extra-credit" && !countsTowardAssignmentAverage(item.Grade) {
+		if !countsTowardAssignmentAverage(item.Grade) {
 			continue
 		}
 		candidates = append(candidates, dropCandidate{
 			id:        item.AssignmentID,
 			maxPoints: item.Grade.MaxPoints,
-			percent:   effectiveAssignmentPercentForScheme(item.Grade, rule.SchemeKey, item.Grade.PassPercent, item.Anchor, item.Lift),
+			percent:   effectiveAssignmentPercent(item.Grade, item.Grade.PassPercent, item.Anchor, item.Lift),
 		})
 	}
-	if (rule.SchemeKey != "extra-credit" && !hasEntry) || len(candidates) == 0 {
+	if !hasEntry || len(candidates) == 0 {
 		return 0, false, nil
 	}
 	dropped := dropLowestIDs(candidates, rule.DropLowest)
@@ -810,9 +825,6 @@ func portalAssignmentHasEntry(record GradeRecord) bool {
 func portalImprovementTips(details []portalAssignmentDetail, visibleByCategory map[int]bool, categories []portalCategorySnapshot, cutoff int) []string {
 	var tips []string
 	for _, item := range details {
-		if item.SchemeKey == "extra-credit" {
-			continue
-		}
 		// Skip assignments before the overview cutoff.
 		if cutoff > 0 && item.AssignmentID <= cutoff {
 			continue

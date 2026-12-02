@@ -77,7 +77,10 @@ export function GradeOverview({ grades, children }) {
                 <span className="ml-2 text-2xl text-gray-500">({grades.letterGrade})</span>
               )}
             </div>
-            <div className="text-xs text-gray-500 uppercase tracking-wide">{grades.weightedTotalLabel}</div>
+            <div className="text-xs text-gray-500 uppercase tracking-wide">Final total</div>
+            <div className="text-xs text-gray-500 mt-1">
+              Regular {formatPercent(grades.regularTotal)} · Extra credit {grades.bonusPointsLabel || '+0.0 pts'}
+            </div>
           </div>
         </div>
 
@@ -118,7 +121,7 @@ export function GradeOverview({ grades, children }) {
                       {cat.weightLabel || '—'}
                     </td>
                     <td className="px-6 py-3 text-right font-medium">
-                      {formatPercent(cat.score)}
+                      {cat.scoreLabel || formatPercent(cat.score)}
                     </td>
                     <td className="px-6 py-3 text-right">
                       {cat.included ? (

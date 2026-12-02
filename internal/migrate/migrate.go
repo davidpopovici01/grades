@@ -55,6 +55,9 @@ var rubricsSQL string
 //go:embed sql/017_category_exports.sql
 var categoryExportsSQL string
 
+//go:embed sql/018_overall_bonuses.sql
+var overallBonusesSQL string
+
 type migration struct {
 	version string
 	sql     string
@@ -77,6 +80,7 @@ var migrations = []migration{
 	{version: "015_drop_lowest", sql: dropLowestSQL},
 	{version: "016_rubrics", sql: rubricsSQL},
 	{version: "017_category_exports", sql: categoryExportsSQL},
+	{version: "018_overall_bonuses", sql: overallBonusesSQL},
 }
 
 func Up(db *sql.DB) error {
@@ -130,6 +134,7 @@ func Down(db *sql.DB) error {
 		`DROP TABLE IF EXISTS submission_attempts;`,
 		`DROP TABLE IF EXISTS submission_policies;`,
 		`DROP TABLE IF EXISTS student_accounts;`,
+		`DROP TABLE IF EXISTS student_overall_bonuses;`,
 		`DROP TABLE IF EXISTS assignments;`,
 		`DROP TABLE IF EXISTS category_grading_policies;`,
 		`DROP TABLE IF EXISTS category_aliases;`,

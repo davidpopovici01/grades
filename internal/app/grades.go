@@ -494,7 +494,6 @@ type makeupAssignment struct {
 type assignmentDisplayMeta struct {
 	Title       string
 	MaxPoints   int
-	SchemeKey   string
 	Anchor      float64
 	Lift        float64
 	PassPercent sql.NullFloat64
@@ -511,8 +510,7 @@ func (a *App) studentStatusGroups(students []Student, cutoff int) (map[int][]str
 		       assignments.max_points,
 		       COALESCE(assignments.pass_percent, category_grading_policies.default_pass_percent),
 		       categories.name,
-		       category_grading_policies.show_in_overview,
-		       COALESCE(category_grading_policies.scheme_key, 'average')
+		       category_grading_policies.show_in_overview
 		FROM assignments
 		JOIN section_enrollments ON section_enrollments.term_id = assignments.term_id
 		JOIN sections ON sections.section_id = section_enrollments.section_id
@@ -538,18 +536,15 @@ func (a *App) studentStatusGroups(students []Student, cutoff int) (map[int][]str
 	statuses := map[int]*studentOverview{}
 	for rows.Next() {
 		var studentID, assignmentID, flags, maxPoints int
-		var title, categoryName, schemeKey string
+		var title, categoryName string
 		var score sql.NullFloat64
 		var passPercent sql.NullFloat64
 		var showInOverview sql.NullBool
-		if err := rows.Scan(&studentID, &assignmentID, &title, &score, &flags, &maxPoints, &passPercent, &categoryName, &showInOverview, &schemeKey); err != nil {
+		if err := rows.Scan(&studentID, &assignmentID, &title, &score, &flags, &maxPoints, &passPercent, &categoryName, &showInOverview); err != nil {
 			return nil, err
 		}
 		_ = assignmentID
-		rule := CategoryRule{CategoryName: categoryName, SchemeKey: schemeKey, ShowInOverview: showInOverview}
-		if schemeKey == "extra-credit" {
-			continue
-		}
+		rule := CategoryRule{CategoryName: categoryName, ShowInOverview: showInOverview}
 		if !rule.IsVisibleInOverview() {
 			continue
 		}
@@ -1216,8 +1211,7 @@ func (a *App) redoAssignmentsForStudent(studentID string) (Student, []redoAssign
 		       COALESCE(grades.flags_bitmask, 0),
 		       assignments.max_points,
 		       COALESCE(grades.redo_count, 0),
-		       COALESCE(assignments.pass_percent, category_grading_policies.default_pass_percent, 80),
-		       COALESCE(category_grading_policies.scheme_key, 'average')
+		       COALESCE(assignments.pass_percent, category_grading_policies.default_pass_percent, 80)
 		FROM assignments
 		JOIN categories ON categories.category_id = assignments.category_id
 		LEFT JOIN grades ON grades.assignment_id = assignments.assignment_id AND grades.student_pk = ?
@@ -1242,14 +1236,10 @@ func (a *App) redoAssignmentsForStudent(studentID string) (Student, []redoAssign
 	for rows.Next() {
 		var item redoAssignment
 		var passPercent sql.NullFloat64
-		var schemeKey string
-		if err := rows.Scan(&item.ID, &item.Title, &item.Category, &item.Record.Score, &item.Record.Flags, &item.Record.MaxPoints, &item.Record.RedoCount, &passPercent, &schemeKey); err != nil {
+		if err := rows.Scan(&item.ID, &item.Title, &item.Category, &item.Record.Score, &item.Record.Flags, &item.Record.MaxPoints, &item.Record.RedoCount, &passPercent); err != nil {
 			return Student{}, nil, "", err
 		}
 		item.Record.PassPercent = passPercent
-		if schemeKey == "extra-credit" {
-			continue
-		}
 		if hasPendingRedo(item.Record, passPercent) {
 			assignments = append(assignments, item)
 		}
@@ -1295,8 +1285,7 @@ func (a *App) makeupAssignmentsForStudent(studentID string) (Student, []makeupAs
 		       COALESCE(grades.flags_bitmask, 0),
 		       assignments.max_points,
 		       COALESCE(grades.redo_count, 0),
-		       COALESCE(assignments.pass_percent, category_grading_policies.default_pass_percent, 80),
-		       COALESCE(category_grading_policies.scheme_key, 'average')
+		       COALESCE(assignments.pass_percent, category_grading_policies.default_pass_percent, 80)
 		FROM assignments
 		JOIN categories ON categories.category_id = assignments.category_id
 		LEFT JOIN grades ON grades.assignment_id = assignments.assignment_id AND grades.student_pk = ?
@@ -1321,14 +1310,10 @@ func (a *App) makeupAssignmentsForStudent(studentID string) (Student, []makeupAs
 	for rows.Next() {
 		var item makeupAssignment
 		var passPercent sql.NullFloat64
-		var schemeKey string
-		if err := rows.Scan(&item.ID, &item.Title, &item.Category, &item.Record.Score, &item.Record.Flags, &item.Record.MaxPoints, &item.Record.RedoCount, &passPercent, &schemeKey); err != nil {
+		if err := rows.Scan(&item.ID, &item.Title, &item.Category, &item.Record.Score, &item.Record.Flags, &item.Record.MaxPoints, &item.Record.RedoCount, &passPercent); err != nil {
 			return Student{}, nil, "", err
 		}
 		item.Record.PassPercent = passPercent
-		if schemeKey == "extra-credit" {
-			continue
-		}
 		if needsMakeup(item.Record) || hasPendingRedo(item.Record, passPercent) {
 			assignments = append(assignments, item)
 		}
@@ -1605,7 +1590,7 @@ func hasPassRate(passPercent sql.NullFloat64) bool {
 func assignmentCountsAsPercent(record GradeRecord, meta assignmentDisplayMeta) float64 {
 	record.MaxPoints = meta.MaxPoints
 	record.PassPercent = meta.PassPercent
-	return effectiveAssignmentPercentForScheme(record, meta.SchemeKey, meta.PassPercent, meta.Anchor, meta.Lift)
+	return effectiveAssignmentPercent(record, meta.PassPercent, meta.Anchor, meta.Lift)
 }
 
 func assignmentCountsAsLabel(record GradeRecord, meta assignmentDisplayMeta) string {
@@ -1628,7 +1613,6 @@ func (a *App) assignmentScoreMeta(assignmentID int) (assignmentDisplayMeta, erro
 	err := a.db.QueryRow(`
 		SELECT assignments.title,
 		       assignments.max_points,
-		       COALESCE(category_grading_policies.scheme_key, 'average'),
 		       COALESCE(assignment_curves.anchor_percent, 100),
 		       COALESCE(assignment_curves.lift_percent, 1),
 		       COALESCE(assignments.pass_percent, category_grading_policies.default_pass_percent)
@@ -1639,6 +1623,6 @@ func (a *App) assignmentScoreMeta(assignmentID int) (assignmentDisplayMeta, erro
 		 AND category_grading_policies.term_id = assignments.term_id
 		 AND category_grading_policies.category_id = assignments.category_id
 		WHERE assignments.assignment_id = ?`, assignmentID).
-		Scan(&meta.Title, &meta.MaxPoints, &meta.SchemeKey, &meta.Anchor, &meta.Lift, &meta.PassPercent)
+		Scan(&meta.Title, &meta.MaxPoints, &meta.Anchor, &meta.Lift, &meta.PassPercent)
 	return meta, err
 }

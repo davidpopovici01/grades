@@ -31,7 +31,7 @@ func gradingSchemes() []GradingSchemeDefinition {
 		{
 			Key:         "extra-credit",
 			Label:       "Extra Credit",
-			Description: "Raw average with a 100% baseline and normalized weights; scores above 100% earn a larger bonus.",
+			Description: "Per-student overall bonus points, added after the regular weighted total; used for PowerSchool compatibility exports.",
 		},
 	}
 }
@@ -543,17 +543,6 @@ func effectiveAssignmentPercent(record GradeRecord, passPercent sql.NullFloat64,
 	return percent
 }
 
-func effectiveAssignmentPercentForScheme(record GradeRecord, schemeKey string, passPercent sql.NullFloat64, anchor, lift float64) float64 {
-	if schemeKey == "extra-credit" {
-		passPercent = sql.NullFloat64{Float64: 0, Valid: true}
-	}
-	percent := effectiveAssignmentPercent(record, passPercent, anchor, lift)
-	if schemeKey == "extra-credit" && percent < 100 {
-		return 100
-	}
-	return percent
-}
-
 func (a *App) ShowCategoryScores() error {
 	ctx := a.context()
 	if ctx.TermID == 0 || ctx.CourseYearID == 0 {
@@ -574,7 +563,7 @@ func (a *App) ShowCategoryScores() error {
 	if err != nil {
 		return err
 	}
-	scores, weighted, err := a.categoryScoresByStudent(students, rules)
+	scores, regular, weighted, err := a.categoryGradeBreakdownByStudent(students, rules)
 	if err != nil {
 		return err
 	}
@@ -583,14 +572,14 @@ func (a *App) ShowCategoryScores() error {
 	for _, rule := range rules {
 		fmt.Fprintf(tw, "\t%s", rule.CategoryName)
 	}
-	fmt.Fprint(tw, "\tWeighted")
+	fmt.Fprint(tw, "\tRegular\tFinal")
 	fmt.Fprintln(tw)
 	for _, student := range students {
 		fmt.Fprintf(tw, "%s %s", student.FirstName, student.LastName)
 		for _, rule := range rules {
 			fmt.Fprintf(tw, "\t%s", scores[student.ID][rule.CategoryID])
 		}
-		fmt.Fprintf(tw, "\t%s", weighted[student.ID])
+		fmt.Fprintf(tw, "\t%s\t%s", regular[student.ID], weighted[student.ID])
 		fmt.Fprintln(tw)
 	}
 	return tw.Flush()
@@ -673,38 +662,54 @@ func (a *App) categoryScoreValuesByStudent(students []Student, rules []CategoryR
 	return values, nil
 }
 
-// categoryScoresByStudent formats category percentages and calculates weighted totals for display.
 func (a *App) categoryScoresByStudent(students []Student, rules []CategoryRule) (map[int]map[int]string, map[int]string, error) {
+	values, _, weighted, err := a.categoryGradeBreakdownByStudent(students, rules)
+	return values, weighted, err
+}
+
+// categoryGradeBreakdownByStudent formats category percentages and calculates regular and final totals.
+func (a *App) categoryGradeBreakdownByStudent(students []Student, rules []CategoryRule) (map[int]map[int]string, map[int]string, map[int]string, error) {
 	scores, err := a.categoryScoreValuesByStudent(students, rules)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
+	}
+	ctx := a.context()
+	bonuses, err := a.overallBonusesForCourseTerm(ctx.CourseYearID, ctx.TermID)
+	if err != nil {
+		return nil, nil, nil, err
 	}
 
 	values := map[int]map[int]string{}
+	regular := map[int]string{}
 	weighted := map[int]string{}
 	for _, student := range students {
 		values[student.ID] = map[int]string{}
-		weightedTotal := 0.0
-		totalWeight := 0.0
+		bonus := bonuses[student.ID]
 		for _, rule := range rules {
+			if rule.SchemeKey == "extra-credit" {
+				values[student.ID][rule.CategoryID] = overallBonusLabel(bonus)
+				continue
+			}
 			score := scores[student.ID][rule.CategoryID]
 			if !score.Included {
 				values[student.ID][rule.CategoryID] = ""
 				continue
 			}
 			values[student.ID][rule.CategoryID] = fmt.Sprintf("%.1f%%", score.Percent)
-			if rule.HasWeight {
-				weightedTotal += score.Percent * rule.WeightPercent
-				totalWeight += rule.WeightPercent
-			}
 		}
-		if totalWeight > 0 {
-			weighted[student.ID] = fmt.Sprintf("%.1f%%", weightedTotal/totalWeight)
+		grade := calculateOverallGrade(rules, scores[student.ID], bonus)
+		if grade.RegularWeight > 0 {
+			regular[student.ID] = fmt.Sprintf("%.1f%%", grade.RegularTotal)
+		} else {
+			regular[student.ID] = ""
+		}
+		if grade.HasGrade {
+			weighted[student.ID] = fmt.Sprintf("%.1f%%", grade.Total)
 		} else {
 			weighted[student.ID] = ""
 		}
 	}
-	return values, weighted, nil
+	return values, regular, weighted, nil
 }
 
 // dropCandidate is one counted assignment considered for a drop-lowest rule.
@@ -752,14 +757,14 @@ func calculateCategoryScore(rule CategoryRule, assignments []AssignmentScoreMeta
 	for _, assignment := range assignments {
 		record := grades[assignment.ID]
 		record.MaxPoints = assignment.MaxPoints
-		if rule.SchemeKey != "extra-credit" && !countsTowardAssignmentAverage(record) {
+		if !countsTowardAssignmentAverage(record) {
 			continue
 		}
 		var percent float64
 		if rule.SchemeKey == "completion" {
 			percent = completionPercent(record, assignment.PassPercent, assignment.Anchor, assignment.Lift)
 		} else {
-			percent = effectiveAssignmentPercentForScheme(record, rule.SchemeKey, assignment.PassPercent, assignment.Anchor, assignment.Lift)
+			percent = effectiveAssignmentPercent(record, assignment.PassPercent, assignment.Anchor, assignment.Lift)
 		}
 		candidates = append(candidates, dropCandidate{id: assignment.ID, maxPoints: assignment.MaxPoints, percent: percent})
 	}

@@ -13,43 +13,47 @@ Available schemes:
 - `total-points`
 - `extra-credit`
 
-## Extra-Credit Categories
+## Overall Extra Credit
 
-The `extra-credit` scheme implements a PowerSchool-compatible weighted-category bonus. Configure it with a separate weight in addition to regular category weights:
+Overall extra credit is a per-student value added directly after the regular weighted calculation. It is independent of assignments and category averages:
+
+```text
+regular total G = sum(active regular category percent × weight) / sum(active regular weights)
+final total F = G + overall extra-credit points B
+```
+
+For example, `89 + 1 = 90`. The default bonus is zero, and the final total is not capped at 100.
+
+Set a student's bonus with:
+
+```powershell
+grades extra-credit set Alice 1
+grades extra-credit set Alice 0   # clear the bonus
+grades extra-credit list
+```
+
+The CLI, student website, teacher/admin website, and What-If calculators show regular total, bonus points, and final total without treating the bonus as an assignment.
+
+### PowerSchool Compatibility Category
+
+PowerSchool needs one dedicated Extra Credit category containing one generated assignment. Configure the category with a fixed positive weight, such as 1%, and configure the same value in the CLI:
 
 ```powershell
 grades categories set-scheme "Extra Credit" extra-credit
-grades categories set-weight "Extra Credit" 5
+grades categories set-weight "Extra Credit" 1
 ```
 
-Rules:
+This weight is only a compatibility parameter. It is not the bonus amount and does not change when bonuses change. No assignment is created or graded in the CLI.
 
-- ungraded, missing, and scores at or below `100%` count as `100%`
-- scores above `100%` remain above `100%`
-- multiple assignments average their individual baseline-adjusted percentages
-- a category with no assignments is inactive
-- optional extra-credit work does not appear as missing, late, or redo action items
-
-The category keeps its weight in the normal weighted-total denominator. It is not an additive `+5` calculation:
+When exporting, the app calculates the assignment score that makes PowerSchool produce `G+B`. With active regular weight `R` and Extra Credit weight `w`:
 
 ```text
-overall = sum(category percent × category weight) / sum(category weights)
+exported score E = G + B(R + w) / w
 ```
 
-For regular weights totaling `100`, regular grade `G`, extra-credit weight `w`, and extra-credit score `E`:
+PowerSchool then computes `(RG + wE)/(R+w) = G+B`. For `R=100`, `w=1`, `G=89`, and `B=1`, the generated assignment score is `190`, producing a final total of `90`. A zero bonus exports `E=G`, leaving the regular total unchanged.
 
-```text
-overall = (100G + wE) / (100 + w)
-bonus over the grade without the category = w(E - G) / (100 + w)
-```
-
-For `G = 80` and `w = 5`:
-
-- `E = 100` gives `80.952%`: the baseline boosts a below-100 regular grade slightly; it is not neutral
-- `E = 110` gives `81.429%`: the higher score earns a larger bonus
-- moving from the baseline to `110%` adds another `5 × 10 / 105 = 0.476` points
-
-Thus the 100% baseline avoids penalizing non-participants whose regular grade is at most 100%, while scores above 100% earn more. See the export guide for the required PowerSchool setup.
+The generated score is only a PowerSchool transport value and is not shown as the student's bonus on the website. See the export guide for Extra Points and first-import verification.
 
 ## Raw Score Categories
 
