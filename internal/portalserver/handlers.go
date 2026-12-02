@@ -272,7 +272,7 @@ type snapshotGrades struct {
 	FirstName     string               `json:"firstName"`
 	LastName      string               `json:"lastName"`
 	ChineseName   string               `json:"chineseName"`
-	RegularTotal  float64              `json:"regularTotal"`
+	RegularTotal  *float64             `json:"regularTotal"`
 	BonusPoints   float64              `json:"bonusPoints"`
 	WeightedTotal float64              `json:"weightedTotal"`
 	LetterGrade   string               `json:"letterGrade"`
