@@ -60,9 +60,21 @@ func (a *App) ExportPendingCategories() error {
 
 // buildCategoryExportDocuments calculates category totals and renders stable export documents for the current context.
 func (a *App) buildCategoryExportDocuments(termID, courseYearID int) ([]categoryExportDocument, error) {
-	rules, err := a.categoryRulesForContext(courseYearID, termID)
+	rawRules, err := a.categoryRulesForContext(courseYearID, termID)
 	if err != nil {
 		return nil, err
+	}
+	rules := regularCategoryRules(rawRules)
+	enabled, err := a.extraCreditEnabled(courseYearID, termID)
+	if err != nil {
+		return nil, err
+	}
+	if enabled {
+		rule, err := a.ensureExtraCreditCategory(courseYearID, termID)
+		if err != nil {
+			return nil, err
+		}
+		rules = append(rules, rule)
 	}
 	if len(rules) == 0 {
 		return nil, nil
@@ -87,16 +99,6 @@ func (a *App) buildCategoryExportDocuments(termID, courseYearID int) ([]category
 		JOIN courses ON courses.course_id = course_years.course_id
 		WHERE course_years.course_year_id = ?`, courseYearID).Scan(&courseName); err != nil {
 		return nil, err
-	}
-
-	bonusCategories := 0
-	for _, rule := range rules {
-		if rule.SchemeKey == "extra-credit" {
-			bonusCategories++
-		}
-	}
-	if bonusCategories > 1 {
-		return nil, errors.New("configure only one extra-credit category for PowerSchool")
 	}
 
 	documents := make([]categoryExportDocument, 0, len(rules))

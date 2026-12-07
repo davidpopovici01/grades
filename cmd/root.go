@@ -110,6 +110,30 @@ func newExtraCreditCmd(a *app.App) *cobra.Command {
 		RunE:  func(cmd *cobra.Command, args []string) error { return cmd.Help() },
 	}
 	cmd.AddCommand(&cobra.Command{
+		Use:   "enable",
+		Args:  cobra.NoArgs,
+		Short: "Enable overall extra credit and prepare its PowerSchool export",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return a.SetExtraCreditEnabled(true)
+		},
+	})
+	cmd.AddCommand(&cobra.Command{
+		Use:   "disable",
+		Args:  cobra.NoArgs,
+		Short: "Disable extra credit without deleting student bonuses",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return a.SetExtraCreditEnabled(false)
+		},
+	})
+	cmd.AddCommand(&cobra.Command{
+		Use:   "status",
+		Args:  cobra.NoArgs,
+		Short: "Show whether overall extra credit is enabled",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return a.ShowExtraCreditStatus()
+		},
+	})
+	cmd.AddCommand(&cobra.Command{
 		Use:   "set <student> <points>",
 		Args:  cobra.ExactArgs(2),
 		Short: "Set overall bonus points added directly to a student's total",

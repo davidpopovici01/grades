@@ -28,11 +28,6 @@ func gradingSchemes() []GradingSchemeDefinition {
 			Label:       "Total Points",
 			Description: "Add curved points across the category and divide by total possible points.",
 		},
-		{
-			Key:         "extra-credit",
-			Label:       "Extra Credit",
-			Description: "Per-student overall bonus points, added after the regular weighted total; used for PowerSchool compatibility exports.",
-		},
 	}
 }
 
@@ -45,8 +40,6 @@ func resolveGradingScheme(value string) (GradingSchemeDefinition, error) {
 		return gradingSchemes()[1], nil
 	case "total-points", "total points", "totals", "midterm", "final", "finals":
 		return gradingSchemes()[2], nil
-	case "extra-credit", "extra credit", "bonus":
-		return gradingSchemes()[3], nil
 	default:
 		for _, scheme := range gradingSchemes() {
 			if strings.EqualFold(scheme.Key, value) || strings.EqualFold(scheme.Label, value) {
@@ -164,6 +157,21 @@ func (a *App) categoryRulesForContext(courseYearID, termID int) ([]CategoryRule,
 		rules = append(rules, rule)
 	}
 	return rules, rows.Err()
+}
+
+func regularCategoryRules(rules []CategoryRule) []CategoryRule {
+	filtered := make([]CategoryRule, 0, len(rules))
+	for _, rule := range rules {
+		if rule.SchemeKey != "extra-credit" {
+			filtered = append(filtered, rule)
+		}
+	}
+	return filtered
+}
+
+func (a *App) regularCategoryRulesForContext(courseYearID, termID int) ([]CategoryRule, error) {
+	rules, err := a.categoryRulesForContext(courseYearID, termID)
+	return regularCategoryRules(rules), err
 }
 
 func (a *App) ensureDefaultGradesForAssignment(assignmentID, courseYearID, termID int) error {
@@ -559,7 +567,7 @@ func (a *App) ShowCategoryScores() error {
 	if scope != "" {
 		fmt.Fprintln(a.out, scope)
 	}
-	rules, err := a.categoryRulesForContext(ctx.CourseYearID, ctx.TermID)
+	rules, err := a.regularCategoryRulesForContext(ctx.CourseYearID, ctx.TermID)
 	if err != nil {
 		return err
 	}

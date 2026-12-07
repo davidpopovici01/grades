@@ -547,7 +547,7 @@ func (a *App) ShowStudent(studentID string) error {
 		return nil
 	}
 
-	rules, err := a.categoryRulesForContext(ctx.CourseYearID, ctx.TermID)
+	rules, err := a.regularCategoryRulesForContext(ctx.CourseYearID, ctx.TermID)
 	if err != nil {
 		return err
 	}

@@ -10,6 +10,156 @@ import (
 	"text/tabwriter"
 )
 
+const extraCreditCategoryName = "Extra Credit"
+
+func (a *App) extraCreditEnabled(courseYearID, termID int) (bool, error) {
+	var enabled int
+	err := a.db.QueryRow(`
+		SELECT enabled FROM extra_credit_settings
+		WHERE course_year_id = ? AND term_id = ?`, courseYearID, termID).Scan(&enabled)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return enabled == 1, err
+}
+
+func (a *App) ensureExtraCreditCategory(courseYearID, termID int) (CategoryRule, error) {
+	categoryID, err := a.ensureCategory(extraCreditCategoryName)
+	if err != nil {
+		return CategoryRule{}, err
+	}
+	if err := a.upsertCategoryPolicy(courseYearID, termID, categoryID, "extra-credit", sql.NullFloat64{Float64: 0, Valid: true}); err != nil {
+		return CategoryRule{}, err
+	}
+	schemeID, err := a.ensureCourseTermScheme(courseYearID, termID)
+	if err != nil {
+		return CategoryRule{}, err
+	}
+	weight := 1.0
+	var storedWeight float64
+	err = a.db.QueryRow(`SELECT weight_percent FROM category_scheme_weights WHERE scheme_id = ? AND category_id = ?`, schemeID, categoryID).Scan(&storedWeight)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		_, err = a.db.Exec(`INSERT INTO category_scheme_weights(scheme_id, category_id, weight_percent) VALUES (?, ?, ?)`, schemeID, categoryID, weight)
+	case err != nil:
+		return CategoryRule{}, err
+	case storedWeight > 0:
+		weight = storedWeight
+	default:
+		_, err = a.db.Exec(`UPDATE category_scheme_weights SET weight_percent = ? WHERE scheme_id = ? AND category_id = ?`, weight, schemeID, categoryID)
+	}
+	if err != nil {
+		return CategoryRule{}, err
+	}
+	return CategoryRule{CategoryID: categoryID, CategoryName: extraCreditCategoryName, WeightPercent: weight, HasWeight: true, SchemeKey: "extra-credit"}, nil
+}
+
+func (a *App) migrateExtraCreditSettings() error {
+	if _, err := a.db.Exec(`
+		INSERT INTO extra_credit_settings(course_year_id, term_id, enabled)
+		SELECT DISTINCT course_year_id, term_id, 1
+		FROM category_grading_policies
+		WHERE scheme_key = 'extra-credit'
+		ON CONFLICT(course_year_id, term_id) DO NOTHING`); err != nil {
+		return err
+	}
+	rows, err := a.db.Query(`SELECT course_year_id, term_id FROM extra_credit_settings WHERE enabled = 1`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	type courseTerm struct{ courseYearID, termID int }
+	var contexts []courseTerm
+	for rows.Next() {
+		var courseTerm courseTerm
+		if err := rows.Scan(&courseTerm.courseYearID, &courseTerm.termID); err != nil {
+			return err
+		}
+		contexts = append(contexts, courseTerm)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, courseTerm := range contexts {
+		if _, err := a.ensureExtraCreditCategory(courseTerm.courseYearID, courseTerm.termID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (a *App) SetExtraCreditEnabled(enabled bool) error {
+	ctx := a.context()
+	if ctx.TermID == 0 || ctx.CourseYearID == 0 {
+		return errors.New("set year, term, and course first")
+	}
+	weight := 1.0
+	if enabled {
+		rule, err := a.ensureExtraCreditCategory(ctx.CourseYearID, ctx.TermID)
+		if err != nil {
+			return err
+		}
+		weight = rule.WeightPercent
+	}
+	enabledValue := 0
+	if enabled {
+		enabledValue = 1
+	}
+	_, err := a.db.Exec(`
+		INSERT INTO extra_credit_settings(course_year_id, term_id, enabled, updated_at)
+		VALUES (?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+		ON CONFLICT(course_year_id, term_id) DO UPDATE SET enabled = excluded.enabled, updated_at = excluded.updated_at`, ctx.CourseYearID, ctx.TermID, enabledValue)
+	if err != nil {
+		return err
+	}
+	state := "disabled"
+	if enabled {
+		state = "enabled"
+	}
+	fmt.Fprintf(a.out, "Extra credit: %s\n", state)
+	if enabled {
+		fmt.Fprintf(a.out, "PowerSchool category: %s (weight %.1f%%)\n", extraCreditCategoryName, weight)
+	} else {
+		fmt.Fprintln(a.out, "Stored student bonuses are preserved and will return if re-enabled.")
+	}
+	return nil
+}
+
+func (a *App) ShowExtraCreditStatus() error {
+	ctx := a.context()
+	if ctx.TermID == 0 || ctx.CourseYearID == 0 {
+		return errors.New("set year, term, and course first")
+	}
+	enabled, err := a.extraCreditEnabled(ctx.CourseYearID, ctx.TermID)
+	if err != nil {
+		return err
+	}
+	if !enabled {
+		fmt.Fprintln(a.out, "Extra credit: disabled")
+		fmt.Fprintln(a.out, "Stored student bonuses are preserved.")
+		return nil
+	}
+	rule, err := a.ensureExtraCreditCategory(ctx.CourseYearID, ctx.TermID)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintln(a.out, "Extra credit: enabled")
+	fmt.Fprintf(a.out, "PowerSchool category: %s\n", rule.CategoryName)
+	fmt.Fprintf(a.out, "PowerSchool weight: %.1f%%\n", rule.WeightPercent)
+	return nil
+}
+
+func (a *App) requireExtraCreditEnabled(courseYearID, termID int) error {
+	enabled, err := a.extraCreditEnabled(courseYearID, termID)
+	if err != nil {
+		return err
+	}
+	if !enabled {
+		return errors.New("extra credit is disabled; run `grades extra-credit enable` first")
+	}
+	return nil
+}
+
 type overallGrade struct {
 	RegularTotal  float64
 	RegularWeight float64
@@ -48,6 +198,17 @@ func overallBonusLabel(bonusPoints float64) string {
 }
 
 func (a *App) overallBonusesForCourseTerm(courseYearID, termID int) (map[int]float64, error) {
+	enabled, err := a.extraCreditEnabled(courseYearID, termID)
+	if err != nil {
+		return nil, err
+	}
+	if !enabled {
+		return map[int]float64{}, nil
+	}
+	return a.storedOverallBonusesForCourseTerm(courseYearID, termID)
+}
+
+func (a *App) storedOverallBonusesForCourseTerm(courseYearID, termID int) (map[int]float64, error) {
 	rows, err := a.db.Query(`
 		SELECT student_pk, bonus_points
 		FROM student_overall_bonuses
@@ -70,8 +231,15 @@ func (a *App) overallBonusesForCourseTerm(courseYearID, termID int) (map[int]flo
 }
 
 func (a *App) overallBonusForStudent(courseYearID, termID, studentID int) (float64, error) {
+	enabled, err := a.extraCreditEnabled(courseYearID, termID)
+	if err != nil {
+		return 0, err
+	}
+	if !enabled {
+		return 0, nil
+	}
 	var bonus float64
-	err := a.db.QueryRow(`
+	err = a.db.QueryRow(`
 		SELECT bonus_points
 		FROM student_overall_bonuses
 		WHERE course_year_id = ? AND term_id = ? AND student_pk = ?`, courseYearID, termID, studentID).Scan(&bonus)
@@ -113,6 +281,9 @@ func (a *App) SetOverallBonus(studentRef, rawBonus string) error {
 	if ctx.TermID == 0 || ctx.CourseYearID == 0 {
 		return errors.New("set year, term, and course first")
 	}
+	if err := a.requireExtraCreditEnabled(ctx.CourseYearID, ctx.TermID); err != nil {
+		return err
+	}
 	student, err := a.resolveStudentReference(studentRef)
 	if err != nil {
 		return err
@@ -137,6 +308,9 @@ func (a *App) EnterOverallBonus(studentRef string) error {
 	ctx := a.context()
 	if ctx.TermID == 0 || ctx.CourseYearID == 0 {
 		return errors.New("set year, term, and course first")
+	}
+	if err := a.requireExtraCreditEnabled(ctx.CourseYearID, ctx.TermID); err != nil {
+		return err
 	}
 	if strings.TrimSpace(studentRef) != "" {
 		student, err := a.resolveStudentReference(studentRef)
@@ -239,6 +413,9 @@ func (a *App) FillOverallBonus(raw string) error {
 	if ctx.TermID == 0 || ctx.CourseYearID == 0 {
 		return errors.New("set year, term, and course first")
 	}
+	if err := a.requireExtraCreditEnabled(ctx.CourseYearID, ctx.TermID); err != nil {
+		return err
+	}
 	var bonus float64
 	for {
 		if strings.TrimSpace(raw) == "" {
@@ -313,7 +490,7 @@ func (a *App) ListOverallBonuses() error {
 	if scope != "" {
 		fmt.Fprintln(a.out, scope)
 	}
-	bonuses, err := a.overallBonusesForCourseTerm(ctx.CourseYearID, ctx.TermID)
+	bonuses, err := a.storedOverallBonusesForCourseTerm(ctx.CourseYearID, ctx.TermID)
 	if err != nil {
 		return err
 	}

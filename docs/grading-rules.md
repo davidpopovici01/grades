@@ -48,16 +48,22 @@ The CLI, student website, teacher/admin website, and What-If calculators show re
 
 On the first startup after upgrading, the app backfills any previous assignment-based extra-credit contribution into each student's overall bonus using the old normalized-weight formula. This preserves the previous final total. The backfill runs once per course and term, prints how many students were migrated, and never overwrites an existing overall bonus. The old assignments remain stored for audit purposes but no longer affect grades.
 
-### PowerSchool Compatibility Category
+An existing manually configured extra-credit setup automatically migrates to enabled. Its student entries, category/export history, and existing PowerSchool weight are preserved. A later disabled choice is never overwritten by startup migration.
 
-PowerSchool needs one dedicated Extra Credit category containing one generated assignment. Configure the category with a fixed positive weight, such as 1%, and configure the same value in the CLI:
+### Built-In Enable/Disable and PowerSchool Compatibility
+
+New course-terms start disabled. Enable the feature with:
 
 ```powershell
-grades categories set-scheme "Extra Credit" extra-credit
-grades categories set-weight "Extra Credit" 1
+grades extra-credit enable
+grades extra-credit status
 ```
 
-This weight is only a compatibility parameter. It is not the bonus amount and does not change when bonuses change. No assignment is created or graded in the CLI.
+The app automatically prepares an internal category named `Extra Credit` with a default PowerSchool weight of 1%. There is no manual category setup and no CLI assignment. `extra-credit disable` pauses bonus addition, website display, and export without deleting any stored student bonuses; re-enabling restores them.
+
+PowerSchool still needs one matching Extra Credit category containing one generated assignment. Its fixed weight should match the CLI value, normally 1%. This weight is only a compatibility parameter, not the bonus amount, and does not change when bonuses change.
+
+On the student website, Extra Credit never appears in the category table. The final score has a green `Extra credit +N pts` label for a positive bonus and a grey zero-bonus label. Synthetic PowerSchool scores and compatibility weights are never shown as the student's bonus.
 
 When exporting, the app calculates the assignment score that makes PowerSchool produce `G+B`. With active regular weight `R` and Extra Credit weight `w`:
 

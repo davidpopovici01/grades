@@ -189,9 +189,9 @@ The console output includes the category's configured weight as a percentage of 
 
 ### Overall Extra-Credit Export
 
-An `extra-credit` category exports one PowerSchool assignment for per-student overall bonuses. No corresponding CLI assignment is needed. The score is calculated so PowerSchool's normalized category result equals the student's regular total plus their overall bonus. Zero-bonus students export their regular total, so the category is neutral; inactive students remain blank.
+When Extra Credit is enabled, `categories export` automatically includes one internal Extra Credit category for per-student overall bonuses. No manual category or corresponding CLI assignment is needed. The score is calculated so PowerSchool's normalized category result equals the student's regular total plus their overall bonus. Zero-bonus students export their regular total, so the category is neutral; inactive students remain blank. Disabling Extra Credit omits this document without deleting entries or export history.
 
-Create one PowerSchool category with one assignment matching the exported name. Give the category a fixed positive weight and use the same weight in the CLI. This weight does not control the bonus amount and does not need to change as bonuses change.
+Use `grades extra-credit enable` once per course and term. The internal category is named `Extra Credit` and defaults to a 1% PowerSchool weight. In PowerSchool, create one matching category with one assignment matching the exported name and the same fixed weight. This weight does not control the bonus amount and does not need to change as bonuses change.
 
 The CSV uses `Points Possible: 100.0`. `Extra Points` is calculated from the largest exported score as `max(0, ceil(maximum score - 100))`. For example, with regular weights totaling 100, an Extra Credit weight of 1, a regular total of 89, and a 1-point bonus, the generated assignment score is `190.00` and Extra Points is `90.0`, producing a PowerSchool final total of `90`.
 

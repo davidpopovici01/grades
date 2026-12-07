@@ -128,6 +128,11 @@ func NewWithClass(in io.Reader, out, errOut io.Writer, class string) (*App, erro
 		return nil, err
 	}
 	trace.mark("backfill extra credit")
+	if err := app.migrateExtraCreditSettings(); err != nil {
+		_ = conn.Close()
+		return nil, err
+	}
+	trace.mark("extra-credit settings")
 
 	return app, nil
 }

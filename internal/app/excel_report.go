@@ -204,7 +204,7 @@ func (a *App) buildExcelReportPayload(opts ExcelReportOptions, printable string)
 		return excelReportPayload{}, err
 	}
 	sortStudentsForLastNameEntry(students)
-	rules, err := a.categoryRulesForContext(a.context().CourseYearID, a.context().TermID)
+	rules, err := a.regularCategoryRulesForContext(a.context().CourseYearID, a.context().TermID)
 	if err != nil {
 		return excelReportPayload{}, err
 	}
@@ -286,7 +286,7 @@ func (a *App) printExcelReportStudentContext(row excelReportStudentRow) error {
 	if err != nil {
 		return err
 	}
-	rules, err := a.categoryRulesForContext(a.context().CourseYearID, a.context().TermID)
+	rules, err := a.regularCategoryRulesForContext(a.context().CourseYearID, a.context().TermID)
 	if err != nil {
 		return err
 	}

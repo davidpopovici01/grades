@@ -32,7 +32,7 @@ func (a *App) ListCategories() error {
 	if ctx.TermID == 0 || ctx.CourseYearID == 0 {
 		return errors.New("set year, term, and course first")
 	}
-	rules, err := a.categoryRulesForContext(ctx.CourseYearID, ctx.TermID)
+	rules, err := a.regularCategoryRulesForContext(ctx.CourseYearID, ctx.TermID)
 	if err != nil {
 		return err
 	}
@@ -294,11 +294,8 @@ func (a *App) categoryWeightTotals(courseYearID, termID int) (float64, float64, 
 	return regularWeight, bonusWeight, nil
 }
 
-func (a *App) printCategoryWeightTotals(regularWeight, bonusWeight float64) {
+func (a *App) printCategoryWeightTotals(regularWeight, _ float64) {
 	fmt.Fprintf(a.out, "Total weight:\t%.1f%%\n", regularWeight)
-	if bonusWeight > 0 {
-		fmt.Fprintf(a.out, "PowerSchool extra-credit weight:\t%.1f%%\n", bonusWeight)
-	}
 }
 
 func (a *App) categoryPolicy(courseYearID, termID, categoryID int) (CategoryRule, bool, error) {
@@ -644,7 +641,7 @@ func (a *App) WriteCategorySetupCSV(file string) error {
 
 func (a *App) categorySetupRows() ([][]string, error) {
 	ctx := a.context()
-	rules, err := a.categoryRulesForContext(ctx.CourseYearID, ctx.TermID)
+	rules, err := a.regularCategoryRulesForContext(ctx.CourseYearID, ctx.TermID)
 	if err != nil {
 		return nil, err
 	}

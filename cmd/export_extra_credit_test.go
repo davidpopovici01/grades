@@ -19,12 +19,11 @@ func TestOverallExtraCreditWorkflowAndPowerSchoolExport(t *testing.T) {
 	carolID := studentIDByName(t, dbConn, "Carol", "Lin")
 	davidID := studentIDByName(t, dbConn, "David", "Jones")
 	statements := []string{
-		`INSERT INTO categories(category_id, name) VALUES (2, 'Extra Credit')`,
 		`INSERT INTO category_schemes(scheme_id, name) VALUES (1, 'APCSA Fall')`,
-		`INSERT INTO category_scheme_weights(scheme_id, category_id, weight_percent) VALUES (1, 1, 100), (1, 2, 1)`,
+		`INSERT INTO category_scheme_weights(scheme_id, category_id, weight_percent) VALUES (1, 1, 100)`,
 		`UPDATE course_year_terms SET scheme_id = 1 WHERE course_year_id = 1 AND term_id = 1`,
 		`INSERT INTO category_grading_policies(course_year_id, term_id, category_id, scheme_key, default_pass_percent) VALUES
-			(1, 1, 1, 'average', 0), (1, 1, 2, 'extra-credit', 0)`,
+			(1, 1, 1, 'average', 0)`,
 		`INSERT INTO assignments(assignment_id, course_year_id, term_id, category_id, title, max_points) VALUES
 			(1, 1, 1, 1, 'Unit Exam', 100)`,
 		`UPDATE students SET status = 'inactive' WHERE student_pk = ` + strconv.Itoa(davidID),
@@ -47,6 +46,14 @@ func TestOverallExtraCreditWorkflowAndPowerSchoolExport(t *testing.T) {
 	mustRun(t, env, "", "use", "term", "Fall 2026")
 	mustRun(t, env, "", "use", "course", "1")
 	mustRun(t, env, "", "use", "section", "12A")
+	disabled := mustRun(t, env, "", "extra-credit", "status")
+	assertContains(t, disabled, "Extra credit: disabled")
+	enabled := mustRun(t, env, "", "extra-credit", "enable")
+	assertContains(t, enabled, "Extra credit: enabled")
+	assertContains(t, enabled, "PowerSchool category: Extra Credit (weight 1.0%)")
+	status := mustRun(t, env, "", "extra-credit", "status")
+	assertContains(t, status, "Extra credit: enabled")
+	assertContains(t, status, "PowerSchool weight: 1.0%")
 
 	set := mustRun(t, env, "", "extra-credit", "set", "Alice", "1")
 	assertContains(t, set, "Set overall extra credit: Alice Brown = +1.0 pts")
@@ -66,9 +73,9 @@ func TestOverallExtraCreditWorkflowAndPowerSchoolExport(t *testing.T) {
 	assertContains(t, listedBonuses, "+2.0 pts")
 
 	listed := mustRun(t, env, "", "categories", "list")
-	assertContains(t, listed, "PS weight 1.0%")
+	assertNotContains(t, listed, "Extra Credit")
+	assertNotContains(t, listed, "PS weight")
 	assertContains(t, listed, "Total weight:\t100.0%")
-	assertContains(t, listed, "PowerSchool extra-credit weight:\t1.0%")
 
 	scores := mustRun(t, env, "", "categories", "scores")
 	assertContains(t, scores, "Regular")
@@ -118,9 +125,28 @@ func TestOverallExtraCreditWorkflowAndPowerSchoolExport(t *testing.T) {
 	assertContains(t, string(extraData), "Extra Points:,0.0,")
 	assertContains(t, string(extraData), `100401,"Brown, Alice",89.00`)
 
-	if _, err := dbConn.Exec(`UPDATE category_scheme_weights SET weight_percent = 0 WHERE scheme_id = 1 AND category_id = 2`); err != nil {
-		t.Fatalf("clear PowerSchool weight: %v", err)
+	disabled = mustRun(t, env, "", "extra-credit", "disable")
+	assertContains(t, disabled, "Extra credit: disabled")
+	assertContains(t, disabled, "Stored student bonuses are preserved")
+	_, disabledErr := runWithError(t, env, "", "extra-credit", "set", "Carol", "9")
+	assertContains(t, disabledErr, "extra credit is disabled")
+	storedList := mustRun(t, env, "", "extra-credit", "list")
+	assertContains(t, storedList, "Carol Lin")
+	assertContains(t, storedList, "+2.0 pts")
+	var preservedBonus float64
+	if err := dbConn.QueryRow(`SELECT bonus_points FROM student_overall_bonuses WHERE course_year_id = 1 AND term_id = 1 AND student_pk = ?`, carolID).Scan(&preservedBonus); err != nil {
+		t.Fatalf("read preserved bonus: %v", err)
 	}
-	_, weightErr := runWithError(t, env, "", "categories", "export")
-	assertContains(t, weightErr, "needs a positive PowerSchool weight")
+	if preservedBonus != 2 {
+		t.Fatalf("disabled bonus = %v; want preserved value 2", preservedBonus)
+	}
+	unchanged := mustRun(t, env, "", "categories", "export")
+	assertContains(t, unchanged, "No unexported or modified categories.")
+	mustRun(t, env, "", "extra-credit", "enable")
+	if err := dbConn.QueryRow(`SELECT bonus_points FROM student_overall_bonuses WHERE course_year_id = 1 AND term_id = 1 AND student_pk = ?`, carolID).Scan(&preservedBonus); err != nil {
+		t.Fatalf("read re-enabled bonus: %v", err)
+	}
+	if preservedBonus != 2 {
+		t.Fatalf("re-enabled bonus = %v; want 2", preservedBonus)
+	}
 }
