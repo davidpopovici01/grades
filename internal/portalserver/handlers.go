@@ -269,14 +269,15 @@ type snapshotAssignment struct {
 
 // snapshotGrades mirrors the student-level fields of the published snapshot.
 type snapshotGrades struct {
-	FirstName     string               `json:"firstName"`
-	LastName      string               `json:"lastName"`
-	ChineseName   string               `json:"chineseName"`
-	RegularTotal  *float64             `json:"regularTotal"`
-	BonusPoints   float64              `json:"bonusPoints"`
-	WeightedTotal float64              `json:"weightedTotal"`
-	LetterGrade   string               `json:"letterGrade"`
-	Assignments   []snapshotAssignment `json:"assignments"`
+	FirstName          string               `json:"firstName"`
+	LastName           string               `json:"lastName"`
+	ChineseName        string               `json:"chineseName"`
+	RegularTotal       *float64             `json:"regularTotal"`
+	BonusPoints        float64              `json:"bonusPoints"`
+	ExtraCreditEnabled *bool                `json:"extraCreditEnabled"`
+	WeightedTotal      float64              `json:"weightedTotal"`
+	LetterGrade        string               `json:"letterGrade"`
+	Assignments        []snapshotAssignment `json:"assignments"`
 }
 
 // pendingAction mirrors the CLI gradebook rules: a missing flag always means
@@ -409,18 +410,19 @@ func (s *Server) handleAdminCourseRoutes(w http.ResponseWriter, r *http.Request)
 				}
 			}
 			students = append(students, map[string]any{
-				"studentId":     row.StudentID,
-				"username":      row.Username,
-				"firstName":     snap.FirstName,
-				"lastName":      snap.LastName,
-				"chineseName":   snap.ChineseName,
-				"regularTotal":  snap.RegularTotal,
-				"bonusPoints":   snap.BonusPoints,
-				"weightedTotal": snap.WeightedTotal,
-				"letterGrade":   snap.LetterGrade,
-				"missing":       missing,
-				"redo":          redo,
-				"grades":        grades,
+				"studentId":          row.StudentID,
+				"username":           row.Username,
+				"firstName":          snap.FirstName,
+				"lastName":           snap.LastName,
+				"chineseName":        snap.ChineseName,
+				"regularTotal":       snap.RegularTotal,
+				"bonusPoints":        snap.BonusPoints,
+				"extraCreditEnabled": snap.ExtraCreditEnabled,
+				"weightedTotal":      snap.WeightedTotal,
+				"letterGrade":        snap.LetterGrade,
+				"missing":            missing,
+				"redo":               redo,
+				"grades":             grades,
 			})
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
