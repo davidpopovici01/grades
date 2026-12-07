@@ -270,8 +270,12 @@ export function AdminCourseDetail({ courseYearId, termId, onUnpublished }) {
                     <td className="px-3 py-2 text-center whitespace-nowrap text-gray-600">
                       {formatPercent(student.regularTotal)}
                     </td>
-                    <td className="px-3 py-2 text-center whitespace-nowrap text-green-700">
-                      +{(student.bonusPoints || 0).toFixed(1)} pts
+                    <td className="px-3 py-2 text-center whitespace-nowrap">
+                      {(student.extraCreditEnabled === true || (student.extraCreditEnabled !== false && (student.bonusPoints || 0) > 0)) && (
+                        <span className={(student.bonusPoints || 0) > 0 ? 'text-green-600' : 'text-gray-400'}>
+                          Extra credit +{(student.bonusPoints || 0).toFixed(1)} pts
+                        </span>
+                      )}
                     </td>
                     <td className="px-3 py-2 text-center whitespace-nowrap">
                       <span className="font-medium text-gray-900">{formatPercent(student.weightedTotal)}</span>

@@ -658,7 +658,7 @@ func TestAdminCourseStudentsResponse(t *testing.T) {
 			StudentID int             `json:"studentId"`
 			Snapshot  json.RawMessage `json:"snapshot"`
 		}{
-			{StudentID: 42, Snapshot: json.RawMessage(`{"firstName":"Jane","lastName":"Doe","weightedTotal":91.2,"letterGrade":"A"}`)},
+			{StudentID: 42, Snapshot: json.RawMessage(`{"firstName":"Jane","lastName":"Doe","regularTotal":90.2,"bonusPoints":1,"extraCreditEnabled":true,"weightedTotal":91.2,"letterGrade":"A"}`)},
 		},
 	})
 	if err != nil {
@@ -686,6 +686,21 @@ func TestAdminCourseStudentsResponse(t *testing.T) {
 	}
 	if len(resp.Students) != 1 || resp.Students[0].FirstName != "Jane" {
 		t.Errorf("unexpected students: %+v", resp.Students)
+	}
+	var raw struct {
+		Students []map[string]any `json:"students"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &raw); err != nil {
+		t.Fatal(err)
+	}
+	if got := raw.Students[0]["regularTotal"]; got != 90.2 {
+		t.Errorf("regularTotal = %v; want 90.2", got)
+	}
+	if got := raw.Students[0]["bonusPoints"]; got != 1.0 {
+		t.Errorf("bonusPoints = %v; want 1", got)
+	}
+	if got := raw.Students[0]["extraCreditEnabled"]; got != true {
+		t.Errorf("extraCreditEnabled = %v; want true", got)
 	}
 
 	// An unknown course returns 404.
