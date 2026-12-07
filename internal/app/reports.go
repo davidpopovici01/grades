@@ -166,7 +166,7 @@ func (a *App) studyReportCandidateForStudent(student Student) (studyReportCandid
 
 func (a *App) studyReportMetrics(student Student) (studyReportMetrics, error) {
 	ctx := a.context()
-	rules, err := a.categoryRulesForContext(ctx.CourseYearID, ctx.TermID)
+	rules, err := a.regularCategoryRulesForContext(ctx.CourseYearID, ctx.TermID)
 	if err != nil {
 		return studyReportMetrics{}, err
 	}

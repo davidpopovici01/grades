@@ -130,6 +130,9 @@ func TestPortalSnapshotIncludesOverallBonus(t *testing.T) {
 		}
 	}
 	conn.Close()
+	if err := portalApp.migrateExtraCreditSettings(); err != nil {
+		t.Fatalf("migrate existing extra-credit settings: %v", err)
+	}
 
 	portalApp.v.Set("context.year", "2026-27")
 	portalApp.v.Set("context.term_id", 1)
@@ -151,8 +154,52 @@ func TestPortalSnapshotIncludesOverallBonus(t *testing.T) {
 	if grades.WeightedTotalLabel != "90.0%" || grades.BonusPointsLabel != "+1.0 pts" {
 		t.Fatalf("unexpected portal labels: %+v", grades)
 	}
-	if len(grades.Categories) != 2 || grades.Categories[1].ScoreLabel != "+1.0 pts" || grades.Categories[1].WeightLabel != "PS weight 1.0%" {
-		t.Fatalf("unexpected bonus category snapshot: %+v", grades.Categories)
+	if !grades.ExtraCreditEnabled {
+		t.Fatal("existing extra-credit setup should migrate to enabled")
+	}
+	if len(grades.Categories) != 1 || grades.Categories[0].CategoryName != "Exam" {
+		t.Fatalf("student categories must contain only real categories: %+v", grades.Categories)
+	}
+
+	if err := portalApp.storeOverallBonus(1, 1, 1, 0); err != nil {
+		t.Fatalf("clear bonus: %v", err)
+	}
+	snapshot, err = portalApp.buildPortalCourseSnapshot(1, 1)
+	if err != nil {
+		t.Fatalf("build zero-bonus snapshot: %v", err)
+	}
+	grades = snapshot.Students[0]
+	if !grades.ExtraCreditEnabled || grades.BonusPoints != 0 || grades.BonusPointsLabel != "+0.0 pts" || grades.WeightedTotal != 89 {
+		t.Fatalf("unexpected zero-bonus snapshot: %+v", grades)
+	}
+
+	if err := portalApp.storeOverallBonus(1, 1, 1, 1); err != nil {
+		t.Fatalf("restore bonus: %v", err)
+	}
+	if err := portalApp.SetExtraCreditEnabled(false); err != nil {
+		t.Fatalf("disable extra credit: %v", err)
+	}
+	snapshot, err = portalApp.buildPortalCourseSnapshot(1, 1)
+	if err != nil {
+		t.Fatalf("build disabled snapshot: %v", err)
+	}
+	grades = snapshot.Students[0]
+	if grades.ExtraCreditEnabled || grades.BonusPoints != 0 || grades.WeightedTotal != 89 {
+		t.Fatalf("unexpected disabled snapshot: %+v", grades)
+	}
+	var preservedBonus float64
+	if err := portalApp.db.QueryRow(`SELECT bonus_points FROM student_overall_bonuses WHERE course_year_id = 1 AND term_id = 1 AND student_pk = 1`).Scan(&preservedBonus); err != nil {
+		t.Fatalf("read preserved bonus: %v", err)
+	}
+	if preservedBonus != 1 {
+		t.Fatalf("disabled bonus = %v; want stored value 1", preservedBonus)
+	}
+	if err := portalApp.migrateExtraCreditSettings(); err != nil {
+		t.Fatalf("rerun settings migration: %v", err)
+	}
+	enabled, err := portalApp.extraCreditEnabled(1, 1)
+	if err != nil || enabled {
+		t.Fatalf("migration overwrote disabled choice: enabled=%t err=%v", enabled, err)
 	}
 }
 
@@ -205,6 +252,17 @@ func TestLegacyExtraCreditBackfillPreservesFinalTotal(t *testing.T) {
 	}
 	if math.Abs(bonus-1) > 1e-9 {
 		t.Fatalf("migrated bonus = %v; want 1", bonus)
+	}
+	enabled, err := app.extraCreditEnabled(1, 1)
+	if err != nil || !enabled {
+		t.Fatalf("existing extra-credit setup was not enabled: enabled=%t err=%v", enabled, err)
+	}
+	rule, err := app.ensureExtraCreditCategory(1, 1)
+	if err != nil {
+		t.Fatalf("read migrated category: %v", err)
+	}
+	if rule.WeightPercent != 5 {
+		t.Fatalf("existing PowerSchool weight changed to %v; want 5", rule.WeightPercent)
 	}
 
 	app.v.Set("context.term_id", 1)

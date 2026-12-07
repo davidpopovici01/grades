@@ -13,6 +13,7 @@ func newOverallBonusEntryEnv(t *testing.T, students [][3]string) testEnv {
 	mustRun(t, env, "", "use", "term", "Fall 2026")
 	mustRun(t, env, "", "use", "course", "1")
 	mustRun(t, env, "", "use", "section", "12A")
+	mustRun(t, env, "", "extra-credit", "enable")
 	return env
 }
 

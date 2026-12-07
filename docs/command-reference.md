@@ -137,13 +137,16 @@ grades categories copy-year    # copies last year's setup
 grades categories list         # review
 ```
 
-For `import`, the CSV columns are `category`, `weight`, `scheme`, `pass_rate`, `show_in_overview`, `drop_lowest`. Schemes are `completion` (needs a `pass_rate` like `80`), `average` or `total-points` (use `pass_rate` = `raw`), and `extra-credit` (also use `raw`). `weight` is a plain number of percent (e.g. `40`); `show_in_overview` is `TRUE`/`FALSE` (blank keeps the default); `drop_lowest` is a non-negative integer (blank or `0` keeps everything). Rows whose first cell starts with `#` are ignored.
+For `import`, the CSV columns are `category`, `weight`, `scheme`, `pass_rate`, `show_in_overview`, `drop_lowest`. Schemes are `completion` (needs a `pass_rate` like `80`) and `average` or `total-points` (use `pass_rate` = `raw`). `weight` is a plain number of percent (e.g. `40`); `show_in_overview` is `TRUE`/`FALSE` (blank keeps the default); `drop_lowest` is a non-negative integer (blank or `0` keeps everything). Rows whose first cell starts with `#` are ignored.
 
-An `extra-credit` category marks the fixed-weight PowerSchool compatibility category. Overall bonuses are stored separately per student and added directly to the regular weighted total; they do not come from assignments. See [Grading Rules](grading-rules.md#overall-extra-credit).
+Extra credit is managed by `extra-credit enable`, not by manually creating or importing a category. Overall bonuses are stored separately per student and added directly to the regular weighted total; they do not come from assignments. See [Grading Rules](grading-rules.md#overall-extra-credit).
 
 ## Overall Extra Credit
 
 ```powershell
+grades extra-credit enable
+grades extra-credit disable
+grades extra-credit status
 grades extra-credit set <student> <points>
 grades extra-credit enter [student]
 grades extra-credit fill enter [score]
@@ -156,7 +159,9 @@ grades extra-credit list
 
 `fill enter` applies one score only to students without an existing bonus row, preserving bonuses already entered. If score is omitted, it prompts for one.
 
-For PowerSchool, configure one Extra Credit category with one generated assignment and a fixed positive weight. `grades categories export` calculates the assignment score needed to reproduce the direct bonus. The website and What-If calculators show the meaningful bonus points, not that synthetic compatibility score.
+`enable` automatically prepares the internal `Extra Credit` category with a default 1% PowerSchool weight; no manual category or assignment setup is needed in the CLI. `disable` pauses totals, website display, and export without deleting stored bonuses. `status` shows the current setting.
+
+PowerSchool needs one matching Extra Credit category with one generated assignment at the same fixed weight. When enabled, `grades categories export` includes it automatically and calculates the score needed to reproduce the direct bonus. Student category tables omit this internal category; a green/grey bonus label appears under the final score instead. What-If shows the meaningful bonus points, not the synthetic compatibility score.
 
 ## Assignments
 

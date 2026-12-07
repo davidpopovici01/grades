@@ -28,4 +28,13 @@ func TestOverallBonusesMigration(t *testing.T) {
 	if count != 1 {
 		t.Fatalf("migration version count = %d; want 1", count)
 	}
+	if err := conn.QueryRow(`SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'extra_credit_settings'`).Scan(&table); err != nil {
+		t.Fatalf("extra-credit settings table: %v", err)
+	}
+	if err := conn.QueryRow(`SELECT COUNT(*) FROM schema_migrations WHERE version = '019_extra_credit_settings'`).Scan(&count); err != nil {
+		t.Fatalf("settings migration version: %v", err)
+	}
+	if count != 1 {
+		t.Fatalf("settings migration version count = %d; want 1", count)
+	}
 }

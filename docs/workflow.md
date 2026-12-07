@@ -141,14 +141,15 @@ Search for a student and the app displays their current bonus before prompting f
 
 The points add directly to the regular weighted total: Alice moves from 89 to 90. Set 0 to clear a bonus. The student and teacher websites show regular total, bonus, and final total, and What-If includes the same bonus.
 
-For PowerSchool, configure one Extra Credit category with one generated assignment and a fixed positive compatibility weight, such as 1%:
+Enable Extra Credit once per course and term:
 
 ```powershell
-grades categories set-scheme "Extra Credit" extra-credit
-grades categories set-weight "Extra Credit" 1
+grades extra-credit enable
 ```
 
-Do not create or grade that assignment in the CLI. Run `grades categories export` after changing regular grades or bonuses. See [Grading Rules](grading-rules.md#overall-extra-credit) for the direct formula and [Import And Export](import-export.md#overall-extra-credit-export) for the PowerSchool compatibility calculation.
+The app automatically prepares its internal `Extra Credit` category with a default 1% PowerSchool weight. You do not create a category or assignment in the CLI. Use `extra-credit status` to check the setting. `extra-credit disable` pauses bonuses, website display, and export without deleting student entries; re-enabling restores them.
+
+In PowerSchool, create the matching Extra Credit category and one generated assignment with the same fixed weight. Run `grades categories export` after changing regular grades or bonuses. See [Grading Rules](grading-rules.md#overall-extra-credit) for the direct formula and [Import And Export](import-export.md#overall-extra-credit-export) for the PowerSchool compatibility calculation.
 
 ## 4. Create Assignments
 

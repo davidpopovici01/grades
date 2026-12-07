@@ -34,6 +34,7 @@ type portalStudentSnapshot struct {
 	RegularTotal               float64                    `json:"regularTotal"`
 	BonusPoints                float64                    `json:"bonusPoints"`
 	BonusPointsLabel           string                     `json:"bonusPointsLabel"`
+	ExtraCreditEnabled         bool                       `json:"extraCreditEnabled"`
 	WeightedTotal              float64                    `json:"weightedTotal"`
 	WeightedTotalLabel         string                     `json:"weightedTotalLabel"`
 	LetterGrade                string                     `json:"letterGrade"`
@@ -444,7 +445,7 @@ func (a *App) buildPortalCourseSnapshot(courseYearID, termID int) (portalCourseS
 	if err != nil {
 		return portalCourseSnapshot{}, err
 	}
-	rules, err := a.categoryRulesForContext(courseYearID, termID)
+	rules, err := a.regularCategoryRulesForContext(courseYearID, termID)
 	if err != nil {
 		return portalCourseSnapshot{}, err
 	}
@@ -560,7 +561,7 @@ func (a *App) buildPortalStudentCourse(courseYearID, termID, studentID int) (por
 	if student == nil {
 		return portalStudentCourse{}, fmt.Errorf("student %d is not enrolled in course year %d term %d", studentID, courseYearID, termID)
 	}
-	rules, err := a.categoryRulesForContext(courseYearID, termID)
+	rules, err := a.regularCategoryRulesForContext(courseYearID, termID)
 	if err != nil {
 		return portalStudentCourse{}, err
 	}
@@ -602,6 +603,10 @@ func (a *App) buildPortalStudentSnapshot(courseName, termName string, courseYear
 	if err != nil {
 		return portalStudentSnapshot{}, err
 	}
+	extraCreditEnabled, err := a.extraCreditEnabled(courseYearID, termID)
+	if err != nil {
+		return portalStudentSnapshot{}, err
+	}
 	bonusPoints, err := a.overallBonusForStudent(courseYearID, termID, student.ID)
 	if err != nil {
 		return portalStudentSnapshot{}, err
@@ -625,6 +630,7 @@ func (a *App) buildPortalStudentSnapshot(courseName, termName string, courseYear
 		RegularTotal:               regularTotal,
 		BonusPoints:                bonusPoints,
 		BonusPointsLabel:           overallBonusLabel(bonusPoints),
+		ExtraCreditEnabled:         extraCreditEnabled,
 		WeightedTotal:              weightedTotal,
 		WeightedTotalLabel:         weightedLabel,
 		LetterGrade:                portalauth.AmericanLetterGrade(weightedTotal),
@@ -713,15 +719,8 @@ func portalCategorySnapshots(rules []CategoryRule, details []portalAssignmentDet
 	droppedByAssignment := map[int]bool{}
 	scores := map[int]categoryScoreValue{}
 	for _, rule := range rules {
-		isBonus := rule.SchemeKey == "extra-credit"
 		items := assignmentsByCategory[rule.CategoryID]
-		score, included, dropped := 0.0, false, map[int]bool(nil)
-		if isBonus {
-			score = bonusPoints
-			included = bonusPoints > 0
-		} else {
-			score, included, dropped = portalCategoryScoreWithDrops(rule, items)
-		}
+		score, included, dropped := portalCategoryScoreWithDrops(rule, items)
 		scores[rule.CategoryID] = categoryScoreValue{Percent: score, Included: included}
 		for id := range dropped {
 			droppedByAssignment[id] = true
@@ -731,13 +730,10 @@ func portalCategorySnapshots(rules []CategoryRule, details []portalAssignmentDet
 			passPercent = rule.DefaultPassPercent.Float64
 		}
 		scoreLabel := ""
-		if isBonus {
-			scoreLabel = overallBonusLabel(bonusPoints)
-		} else if included {
+		if included {
 			scoreLabel = fmt.Sprintf("%.1f%%", score)
 			activeCategories++
 		}
-		showInOverview := rule.IsVisibleInOverview()
 		snapshots = append(snapshots, portalCategorySnapshot{
 			CategoryID:         rule.CategoryID,
 			CategoryName:       rule.CategoryName,
@@ -749,7 +745,7 @@ func portalCategorySnapshots(rules []CategoryRule, details []portalAssignmentDet
 			SchemeKey:          rule.SchemeKey,
 			DefaultPassPercent: passPercent,
 			Included:           included,
-			ShowInOverview:     showInOverview,
+			ShowInOverview:     rule.IsVisibleInOverview(),
 			DropLowest:         rule.DropLowest,
 		})
 	}

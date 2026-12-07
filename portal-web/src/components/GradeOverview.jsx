@@ -79,8 +79,13 @@ export function GradeOverview({ grades, children }) {
             </div>
             <div className="text-xs text-gray-500 uppercase tracking-wide">Final total</div>
             <div className="text-xs text-gray-500 mt-1">
-              Regular {formatPercent(grades.regularTotal)} · Extra credit {grades.bonusPointsLabel || '+0.0 pts'}
+              Regular {formatPercent(grades.regularTotal)}
             </div>
+            {grades.extraCreditEnabled && (
+              <div className={`text-xs mt-1 ${(grades.bonusPoints || 0) > 0 ? 'text-green-600' : 'text-gray-400'}`}>
+                Extra credit {grades.bonusPointsLabel || '+0.0 pts'}
+              </div>
+            )}
           </div>
         </div>
 
