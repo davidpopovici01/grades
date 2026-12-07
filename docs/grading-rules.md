@@ -59,7 +59,7 @@ grades extra-credit enable
 grades extra-credit status
 ```
 
-The app automatically prepares an internal category named `Extra Credit` with a default PowerSchool weight of 1%. There is no manual category setup and no CLI assignment. `extra-credit disable` pauses bonus addition, website display, and export without deleting any stored student bonuses; re-enabling restores them.
+The app automatically prepares an internal category named `Extra Credit` with a default PowerSchool weight of 1%. There is no manual category setup and no CLI assignment. `extra-credit disable` pauses bonus addition and export without deleting any stored student bonuses; re-enabling restores them. Website changes appear after the next `grades publish` or export, not immediately in an already-published snapshot.
 
 PowerSchool still needs one matching Extra Credit category containing one generated assignment. Its fixed weight should match the CLI value, normally 1%. This weight is only a compatibility parameter, not the bonus amount, and does not change when bonuses change.
 

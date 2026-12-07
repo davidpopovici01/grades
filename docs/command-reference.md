@@ -128,7 +128,7 @@ grades categories export
 
 `drop-lowest` drops each student's N lowest assignment scores in the category (0 disables it). Missing work counts as 0%, so it is dropped first; at least one assignment always remains.
 
-`copy-year` copies the whole category setup (schemes, pass rates, overview visibility, drop-lowest rules, and weights) from another course-year into the current course-year and term. With no argument it picks the most recent other year of the same course — i.e. last year. Typical start-of-year flow:
+`copy-year` copies the whole category setup (schemes, pass rates, overview visibility, drop-lowest rules, weights, and the source's extra-credit enabled/disabled state) from another course-year into the current course-year and term. With no argument it picks the most recent other year of the same course — i.e. last year. Typical start-of-year flow:
 
 ```powershell
 grades use year "2026-27"      # keeps your course and section when they exist in the new year
@@ -159,7 +159,7 @@ grades extra-credit list
 
 `fill enter` applies one score only to students without an existing bonus row, preserving bonuses already entered. If score is omitted, it prompts for one.
 
-`enable` automatically prepares the internal `Extra Credit` category with a default 1% PowerSchool weight; no manual category or assignment setup is needed in the CLI. `disable` pauses totals, website display, and export without deleting stored bonuses. `status` shows the current setting.
+`enable` automatically prepares the internal `Extra Credit` category with a default 1% PowerSchool weight; no manual category or assignment setup is needed in the CLI. `disable` pauses totals and export without deleting stored bonuses. `status` shows the current setting. Website changes appear after the next `grades publish` or export.
 
 PowerSchool needs one matching Extra Credit category with one generated assignment at the same fixed weight. When enabled, `grades categories export` includes it automatically and calculates the score needed to reproduce the direct bonus. Student category tables omit this internal category; a green/grey bonus label appears under the final score instead. What-If shows the meaningful bonus points, not the synthetic compatibility score.
 

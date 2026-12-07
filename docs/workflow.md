@@ -123,6 +123,14 @@ grades categories pass-rate Exam raw
 
 ### Overall Extra Credit
 
+Enable Extra Credit once per course and term:
+
+```powershell
+grades extra-credit enable
+```
+
+The app automatically prepares its internal `Extra Credit` category with a default 1% PowerSchool weight. You do not create a category or assignment in the CLI. Use `extra-credit status` to check the setting. `extra-credit disable` pauses bonus calculation and export without deleting student entries; re-enabling restores them. Website changes appear after the next `grades publish` or export.
+
 Set each student's overall bonus independently of assignments:
 
 ```powershell
@@ -139,15 +147,7 @@ grades extra-credit enter
 
 Search for a student and the app displays their current bonus before prompting for a new score. Blank input keeps it. Use `undo`/`u` to restore the previous value and `done`/`q` to finish. `grades extra-credit enter Alice` goes directly to Alice's prompt. To give all currently blank students the same bonus without overwriting existing values, use `grades extra-credit fill enter 1`.
 
-The points add directly to the regular weighted total: Alice moves from 89 to 90. Set 0 to clear a bonus. The student and teacher websites show regular total, bonus, and final total, and What-If includes the same bonus.
-
-Enable Extra Credit once per course and term:
-
-```powershell
-grades extra-credit enable
-```
-
-The app automatically prepares its internal `Extra Credit` category with a default 1% PowerSchool weight. You do not create a category or assignment in the CLI. Use `extra-credit status` to check the setting. `extra-credit disable` pauses bonuses, website display, and export without deleting student entries; re-enabling restores them.
+The points add directly to the regular weighted total: Alice moves from 89 to 90. Set 0 to clear a bonus. After the next publish or export, the student and teacher websites show regular total, bonus, and final total, and What-If includes the same bonus.
 
 In PowerSchool, create the matching Extra Credit category and one generated assignment with the same fixed weight. Run `grades categories export` after changing regular grades or bonuses. See [Grading Rules](grading-rules.md#overall-extra-credit) for the direct formula and [Import And Export](import-export.md#overall-extra-credit-export) for the PowerSchool compatibility calculation.
 

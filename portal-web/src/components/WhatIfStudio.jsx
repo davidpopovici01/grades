@@ -142,6 +142,7 @@ function computeWeightedTotal(categories, bonusPoints = 0) {
 
 export function WhatIfStudio({ grades }) {
   const scenarioCategories = grades?.categories?.filter((cat) => cat.schemeKey !== 'extra-credit') || [];
+  const bonusPoints = grades?.extraCreditEnabled === false ? 0 : grades?.bonusPoints || 0;
   const [scenarios, setScenarios] = useState([]);
   // WhatIfStudio mounts with grades loaded and remounts per course.
   const [selectedCategory, setSelectedCategory] = useState(() =>
@@ -191,15 +192,15 @@ export function WhatIfStudio({ grades }) {
   }, [grades, scenarios]);
 
   const projectedTotal = useMemo(() => {
-    return computeWeightedTotal(projectedCategories, grades?.bonusPoints || 0);
-  }, [projectedCategories, grades?.bonusPoints]);
+    return computeWeightedTotal(projectedCategories, bonusPoints);
+  }, [projectedCategories, bonusPoints]);
 
   const currentTotal = useMemo(() => {
     return computeWeightedTotal(
       projectedCategories.map((cat) => ({ ...cat, _score: cat._baseScore })),
-      grades?.bonusPoints || 0
+      bonusPoints
     );
-  }, [projectedCategories, grades?.bonusPoints]);
+  }, [projectedCategories, bonusPoints]);
 
   if (!grades) {
     return (

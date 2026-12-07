@@ -857,6 +857,21 @@ func (a *App) CopyCategoriesFromYear(name string) error {
 		}
 	}
 
+	extraCreditEnabled, err := a.extraCreditEnabled(srcID, ctx.TermID)
+	if err != nil {
+		return err
+	}
+	enabledValue := 0
+	if extraCreditEnabled {
+		enabledValue = 1
+	}
+	if _, err := a.db.Exec(`
+		INSERT INTO extra_credit_settings(course_year_id, term_id, enabled, updated_at)
+		VALUES (?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+		ON CONFLICT(course_year_id, term_id) DO UPDATE SET enabled = excluded.enabled, updated_at = excluded.updated_at`, ctx.CourseYearID, ctx.TermID, enabledValue); err != nil {
+		return err
+	}
+
 	fmt.Fprintf(a.out, "Copied %d category policies and %d weights from %s.\n", len(policies), weightsCopied, srcName)
 	regularWeight, bonusWeight, err := a.categoryWeightTotals(ctx.CourseYearID, ctx.TermID)
 	if err != nil {
