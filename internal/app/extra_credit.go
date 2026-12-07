@@ -24,42 +24,78 @@ func (a *App) extraCreditEnabled(courseYearID, termID int) (bool, error) {
 }
 
 func (a *App) ensureExtraCreditCategory(courseYearID, termID int) (CategoryRule, error) {
-	categoryID, err := a.ensureCategory(extraCreditCategoryName)
-	if err != nil {
+	rule := CategoryRule{CategoryName: extraCreditCategoryName, SchemeKey: "extra-credit"}
+	err := a.db.QueryRow(`
+		SELECT categories.category_id, categories.name
+		FROM category_grading_policies
+		JOIN categories ON categories.category_id = category_grading_policies.category_id
+		WHERE category_grading_policies.course_year_id = ? AND category_grading_policies.term_id = ?
+		  AND category_grading_policies.scheme_key = 'extra-credit'
+		ORDER BY categories.category_id
+		LIMIT 1`, courseYearID, termID).Scan(&rule.CategoryID, &rule.CategoryName)
+	if errors.Is(err, sql.ErrNoRows) {
+		candidateName := extraCreditCategoryName
+		for suffix := 1; ; suffix++ {
+			var existingID int
+			lookupErr := a.db.QueryRow(`SELECT category_id FROM categories WHERE lower(name) = lower(?)`, candidateName).Scan(&existingID)
+			if errors.Is(lookupErr, sql.ErrNoRows) {
+				break
+			}
+			if lookupErr != nil {
+				return CategoryRule{}, lookupErr
+			}
+			if suffix == 1 {
+				candidateName = "Extra Credit (Overall)"
+			} else {
+				candidateName = fmt.Sprintf("Extra Credit (Overall %d)", suffix)
+			}
+		}
+		rule.CategoryName = candidateName
+		rule.CategoryID, err = a.ensureCategory(candidateName)
+		if err != nil {
+			return CategoryRule{}, err
+		}
+		if err := a.upsertCategoryPolicy(courseYearID, termID, rule.CategoryID, "extra-credit", sql.NullFloat64{Float64: 0, Valid: true}); err != nil {
+			return CategoryRule{}, err
+		}
+	} else if err != nil {
 		return CategoryRule{}, err
 	}
-	if err := a.upsertCategoryPolicy(courseYearID, termID, categoryID, "extra-credit", sql.NullFloat64{Float64: 0, Valid: true}); err != nil {
-		return CategoryRule{}, err
-	}
+
 	schemeID, err := a.ensureCourseTermScheme(courseYearID, termID)
 	if err != nil {
 		return CategoryRule{}, err
 	}
 	weight := 1.0
 	var storedWeight float64
-	err = a.db.QueryRow(`SELECT weight_percent FROM category_scheme_weights WHERE scheme_id = ? AND category_id = ?`, schemeID, categoryID).Scan(&storedWeight)
+	err = a.db.QueryRow(`SELECT weight_percent FROM category_scheme_weights WHERE scheme_id = ? AND category_id = ?`, schemeID, rule.CategoryID).Scan(&storedWeight)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
-		_, err = a.db.Exec(`INSERT INTO category_scheme_weights(scheme_id, category_id, weight_percent) VALUES (?, ?, ?)`, schemeID, categoryID, weight)
+		_, err = a.db.Exec(`INSERT INTO category_scheme_weights(scheme_id, category_id, weight_percent) VALUES (?, ?, ?)`, schemeID, rule.CategoryID, weight)
 	case err != nil:
 		return CategoryRule{}, err
 	case storedWeight > 0:
 		weight = storedWeight
 	default:
-		_, err = a.db.Exec(`UPDATE category_scheme_weights SET weight_percent = ? WHERE scheme_id = ? AND category_id = ?`, weight, schemeID, categoryID)
+		_, err = a.db.Exec(`UPDATE category_scheme_weights SET weight_percent = ? WHERE scheme_id = ? AND category_id = ?`, weight, schemeID, rule.CategoryID)
 	}
 	if err != nil {
 		return CategoryRule{}, err
 	}
-	return CategoryRule{CategoryID: categoryID, CategoryName: extraCreditCategoryName, WeightPercent: weight, HasWeight: true, SchemeKey: "extra-credit"}, nil
+	rule.WeightPercent = weight
+	rule.HasWeight = true
+	return rule, nil
 }
 
 func (a *App) migrateExtraCreditSettings() error {
 	if _, err := a.db.Exec(`
 		INSERT INTO extra_credit_settings(course_year_id, term_id, enabled)
-		SELECT DISTINCT course_year_id, term_id, 1
-		FROM category_grading_policies
-		WHERE scheme_key = 'extra-credit'
+		SELECT DISTINCT course_year_id, term_id, 1 FROM (
+			SELECT course_year_id, term_id FROM category_grading_policies WHERE scheme_key = 'extra-credit'
+			UNION ALL
+			SELECT course_year_id, term_id FROM student_overall_bonuses
+		) AS source_rows
+		WHERE 1 = 1
 		ON CONFLICT(course_year_id, term_id) DO NOTHING`); err != nil {
 		return err
 	}

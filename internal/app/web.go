@@ -714,7 +714,7 @@ func portalCategorySnapshots(rules []CategoryRule, details []portalAssignmentDet
 	for _, detail := range details {
 		assignmentsByCategory[detail.CategoryID] = append(assignmentsByCategory[detail.CategoryID], detail)
 	}
-	var snapshots []portalCategorySnapshot
+	snapshots := make([]portalCategorySnapshot, 0, len(rules))
 	activeCategories := 0
 	droppedByAssignment := map[int]bool{}
 	scores := map[int]categoryScoreValue{}

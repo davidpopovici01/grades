@@ -3621,7 +3621,7 @@ func TestCategoryCopyYearAndYearSwitchKeepsCourse(t *testing.T) {
 		`INSERT INTO course_years(course_year_id, course_id, name) VALUES (1, 1, 'APCSA 2025-26'), (2, 1, 'APCSA 2026-27')`,
 		`INSERT INTO course_year_terms(course_year_id, term_id) VALUES (1, 1), (2, 1)`,
 		`INSERT INTO sections(section_id, course_year_id, name) VALUES (1, 1, '12A'), (2, 2, '12A')`,
-		`INSERT INTO categories(category_id, name) VALUES (1, 'Exam'), (2, 'Homework')`,
+		`INSERT INTO categories(category_id, name) VALUES (1, 'Exam'), (2, 'Homework'), (3, 'Extra Credit')`,
 	}
 	for _, stmt := range statements {
 		if _, err := dbConn.Exec(stmt); err != nil {
@@ -3636,6 +3636,12 @@ func TestCategoryCopyYearAndYearSwitchKeepsCourse(t *testing.T) {
 	mustRun(t, env, "", "categories", "set-scheme", "Exam", "completion")
 	mustRun(t, env, "", "categories", "set-weight", "Exam", "40")
 	mustRun(t, env, "", "categories", "hide", "Homework")
+	if _, err := dbConn.Exec(`INSERT INTO category_grading_policies(course_year_id, term_id, category_id, scheme_key, default_pass_percent) VALUES (1, 1, 3, 'extra-credit', 0)`); err != nil {
+		t.Fatalf("seed source extra credit: %v", err)
+	}
+	if _, err := dbConn.Exec(`INSERT INTO extra_credit_settings(course_year_id, term_id, enabled) VALUES (1, 1, 0)`); err != nil {
+		t.Fatalf("seed source disabled setting: %v", err)
+	}
 
 	// Switching year keeps the course and section when they exist there.
 	out := mustRun(t, env, "", "use", "year", "2026-27")
@@ -3647,7 +3653,14 @@ func TestCategoryCopyYearAndYearSwitchKeepsCourse(t *testing.T) {
 
 	// Copy the previous year's category setup into the new year.
 	out = mustRun(t, env, "", "categories", "copy-year")
-	assertContains(t, out, "Copied 2 category policies and 1 weights from APCSA 2025-26")
+	assertContains(t, out, "Copied 3 category policies and 1 weights from APCSA 2025-26")
+	var destinationExtraCreditEnabled int
+	if err := dbConn.QueryRow(`SELECT enabled FROM extra_credit_settings WHERE course_year_id = 2 AND term_id = 1`).Scan(&destinationExtraCreditEnabled); err != nil {
+		t.Fatalf("read destination extra-credit setting: %v", err)
+	}
+	if destinationExtraCreditEnabled != 0 {
+		t.Fatal("copy-year enabled a destination whose source was disabled")
+	}
 
 	listed := mustRun(t, env, "", "categories", "list")
 	assertContains(t, listed, "Exam")
