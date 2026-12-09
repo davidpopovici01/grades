@@ -189,3 +189,21 @@ func TestAssignmentResourcesAuthorizationAndPaths(t *testing.T) {
 		t.Fatalf("traversal download: got %d, want 404", rec.Code)
 	}
 }
+
+func TestAssignmentResourcesMultipartError(t *testing.T) {
+	_, handler, _ := newSubmissionsTestServer(t)
+	assignmentID := createTestAssignment(t, handler, nil)
+	body := strings.NewReader("--boundary\r\n" +
+		"Content-Disposition: form-data; name=\"file\"; filename=\"spec.pdf\"\r\n" +
+		"Content-Type: application/octet-stream\r\n\r\n" +
+		"specification\r\n--boundary\r\nbroken")
+	req := httptest.NewRequest(http.MethodPost,
+		fmt.Sprintf("/api/admin/submissions/assignments/%d/resources", assignmentID), body)
+	req.Header.Set("Content-Type", "multipart/form-data; boundary=boundary")
+	req.Header.Set("Authorization", "Bearer test-teacher-token")
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "failed to read multipart upload") {
+		t.Fatalf("malformed multipart upload: %d %s", rec.Code, rec.Body.String())
+	}
+}

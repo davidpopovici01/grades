@@ -53,7 +53,8 @@ func (s *Server) handleAdminAssignmentResources(w http.ResponseWriter, r *http.R
 			break
 		}
 		if err != nil {
-			break
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "failed to read multipart upload"})
+			return
 		}
 		if part.FormName() != "file" || part.FileName() == "" {
 			continue
