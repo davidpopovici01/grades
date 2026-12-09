@@ -466,7 +466,12 @@ func (s *Server) handleAdminSubAssignment(w http.ResponseWriter, r *http.Request
 				"id": t.ID, "name": t.Name, "filename": t.StoredName, "visibility": t.Visibility, "size": size,
 			})
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"assignment": adminAssignmentJSON(a, ""), "tests": out})
+		resources, err := s.listAssignmentResources(id)
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to list resources"})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"assignment": adminAssignmentJSON(a, ""), "tests": out, "resources": resources})
 	case http.MethodPut:
 		var req assignmentRequest
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -1758,8 +1763,14 @@ func (s *Server) handleStudentSubmissionDetail(w http.ResponseWriter, r *http.Re
 		asgJSON["publicTestCount"] = n
 	}
 	draftFiles, draftMissing := draftState(draftDir(s.config.SubmissionsDir, a.ID, claims.StudentID), a.ExpectedFilenames)
+	resources, err := s.listAssignmentResources(a.ID)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to list resources"})
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"assignment":       asgJSON,
+		"resources":        resources,
 		"draft":            map[string]any{"files": draftFiles, "missing": draftMissing},
 		"submissions":      out,
 		"latestPublicRuns": latestRuns,

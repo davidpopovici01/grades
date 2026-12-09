@@ -164,7 +164,7 @@ Open `https://grades.mrpopovici.com/admin` and log in with the teacher token. Th
 `/admin/activity` shows how the portal is being used, auto-refreshing every 30 seconds:
 
 - **Online now** — students with a request in the last 5 minutes (presence is tracked via a throttled `last_seen_at` timestamp, at most one write per student per minute)
-- **Recent activity** — newest-first feed of logins, failed logins, submissions, staged file uploads, material downloads, and password changes
+- **Recent activity** — newest-first feed of logins, failed logins, submissions, staged file uploads, material and assignment-resource downloads, and password changes
 - **Last seen** — every account sorted by least recent activity, with `never` highlighted so disengaged students stand out
 
 The events live in the `activity_events` table in the portal database (`/opt/portal/grades-portal.db`), created automatically on service start. Access logs in the journal (`journalctl -u portal -f`) also append `user=<username>` whenever a request carries a valid session.
@@ -193,6 +193,8 @@ Each assignment has a **type** that controls validation, testing, and plagiarism
 | Other files | any filenames (`.xlsx`, `.docx`, `.mp4`, …) | no | diff check only (JPlag unavailable) |
 
 You always set the **exact filenames** students must upload (write `report.docx/pdf` to let the student pick either extension), per-file and total size limits (defaults 256 KB / 1 MB — the "Other files" form preset raises these to 100 MB / 500 MB for videos), a due date, and a late-penalty percent (default 10%). Students see one upload slot per required file: staged files can be reviewed, downloaded back, or removed, and nothing is recorded until they press **Submit** (the late check happens at that moment). Once submitted, each slot gets a **Download** button for the file in the latest attempt, and every past attempt's files stay downloadable under **History**. At least one staged file is required — any files not re-staged are carried over from their previous submission, so a one-file fix needs only that file re-uploaded. The **Test** button (30 s cooldown, code assignments only) runs the public tests. Unlimited attempts; history is kept.
+
+**Assignment resources**: open an assignment's **Manage** page and use the **Resources** card to upload specifications, rubrics, or any other files students need. You can select several files at once (100 MB per file), download them back, or delete them; uploading the same filename replaces the previous version. Enrolled students see download links below the assignment instructions, including when submissions are closed. Resources live in `/opt/portal/submissions/assignment_<id>/resources/`, separate from tests, sample solutions, base code, and student submissions, and deleting the assignment removes its resources too.
 
 Automated tests are **harness files** you upload per assignment, marked **public** (students see the results) or **secret** (admin only). A harness is a single file placed next to the student's files when it runs: for Java, a class with a `main` method (compiled together with the student's code); for Python, a script run with `python3`. It prints one line per check:
 
