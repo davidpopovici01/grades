@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { getSubmissions, getSubmissionDetail, uploadSubmissionSlot, deleteSubmissionSlot, downloadSubmissionSlot, submitSubmission, runMyTests, getSubmissionFileText, downloadSubmissionFile } from '../api';
+import { getSubmissions, getSubmissionDetail, uploadSubmissionSlot, deleteSubmissionSlot, downloadSubmissionSlot, submitSubmission, runMyTests, getSubmissionFileText, downloadSubmissionFile, assignmentResourceDownloadURL } from '../api';
 import { formatSize, isViewable } from '../format';
 import { resolveCourse } from '../hooks/useCourseSelection';
 import { TestRunStatus } from './TestRunStatus';
@@ -99,6 +99,7 @@ function AssignmentCard({ assignment }) {
           : null;
       }
       if (data.draft) next.draftFiles = data.draft.files;
+      if (data.resources) next.resources = data.resources;
       if (data.latestPublicRuns) {
         // The detail response has no aggregate counts; derive them so the
         // header badge refreshes while polling.
@@ -428,6 +429,29 @@ function AssignmentCard({ assignment }) {
 
       {summary.instructions && (
         <p className="text-sm text-gray-600 whitespace-pre-wrap">{summary.instructions}</p>
+      )}
+
+      {(summary.resources || []).length > 0 && (
+        <div className="border border-gray-200 rounded-lg overflow-hidden">
+          <h4 className="px-3 py-2 bg-gray-50 border-b border-gray-200 text-xs font-semibold uppercase tracking-wide text-gray-500">
+            Resources
+          </h4>
+          <div className="divide-y divide-gray-100">
+            {summary.resources.map((file) => (
+              <a
+                key={file.name}
+                href={assignmentResourceDownloadURL(summary.id, file.name)}
+                download={file.name}
+                className="flex items-center justify-between gap-3 px-3 py-2 hover:bg-gray-50 transition"
+              >
+                <span className="text-sm font-medium text-blue-700 break-all">{file.name}</span>
+                <span className="text-xs text-gray-400 whitespace-nowrap">
+                  {formatSize(file.size)} · {new Date(file.modified).toLocaleDateString()}
+                </span>
+              </a>
+            ))}
+          </div>
+        </div>
       )}
 
       {summary.latestSubmission && (

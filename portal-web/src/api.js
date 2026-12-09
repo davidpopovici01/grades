@@ -320,6 +320,58 @@ export const adminSetSubAssignmentCompleted = (id, completed) =>
 export const adminDeleteSubAssignment = (id) =>
   adminFetch(`/admin/submissions/assignments/${id}`, { method: 'DELETE' });
 
+export const assignmentResourceDownloadURL = (assignmentId, name) =>
+  `${API_BASE}/submissions/${assignmentId}/resources/${encodeURIComponent(name)}`;
+
+export const adminUploadAssignmentResources = (assignmentId, files) => {
+  const token = sessionStorage.getItem('adminToken') || '';
+  const form = new FormData();
+  for (const file of files) {
+    form.append('file', file);
+  }
+  return fetch(`${API_BASE}/admin/submissions/assignments/${assignmentId}/resources`, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { Authorization: `Bearer ${token}` },
+    body: form,
+  }).then(async (res) => {
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      const error = new Error(data?.error || `HTTP ${res.status}`);
+      error.status = res.status;
+      throw error;
+    }
+    return data;
+  });
+};
+
+export const adminDownloadAssignmentResource = (assignmentId, name) => {
+  const token = sessionStorage.getItem('adminToken') || '';
+  return fetch(`${API_BASE}/admin/submissions/assignments/${assignmentId}/resources/${encodeURIComponent(name)}`, {
+    credentials: 'same-origin',
+    headers: { Authorization: `Bearer ${token}` },
+  }).then(async (res) => {
+    if (!res.ok) {
+      const data = await res.json().catch(() => null);
+      const error = new Error(data?.error || `HTTP ${res.status}`);
+      error.status = res.status;
+      throw error;
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  });
+};
+
+export const adminDeleteAssignmentResource = (assignmentId, name) =>
+  adminFetch(`/admin/submissions/assignments/${assignmentId}/resources/${encodeURIComponent(name)}`, { method: 'DELETE' });
+
 export const adminUploadSubTest = (assignmentId, file, visibility) => {
   const token = sessionStorage.getItem('adminToken') || '';
   const form = new FormData();

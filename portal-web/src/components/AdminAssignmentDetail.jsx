@@ -28,6 +28,9 @@ import {
   adminDownloadSubmissionsZip,
   adminCreateSession,
   adminGetSubQueue,
+  adminUploadAssignmentResources,
+  adminDownloadAssignmentResource,
+  adminDeleteAssignmentResource,
 } from '../api';
 import { formatSize, isViewable } from '../format';
 import { useCourseSelection } from '../hooks/useCourseSelection';
@@ -67,6 +70,7 @@ export function AdminAssignmentDetail() {
   const [courses, setCourses] = useState(null);
   const { selectedKey, setSelectedKey } = useCourseSelection(courses);
   const [tests, setTests] = useState([]);
+  const [resources, setResources] = useState([]);
   const [students, setStudents] = useState(null);
   const [queue, setQueue] = useState(null);
   const [plag, setPlag] = useState(null);
@@ -77,6 +81,8 @@ export function AdminAssignmentDetail() {
   const [loadFailed, setLoadFailed] = useState(false);
 
   const [testFiles, setTestFiles] = useState([]);
+  const [resourceFiles, setResourceFiles] = useState([]);
+  const [uploadingResources, setUploadingResources] = useState(false);
   const [testVisibility, setTestVisibility] = useState('public');
   const [testView, setTestView] = useState({});
   const [testEdit, setTestEdit] = useState({});
@@ -96,6 +102,7 @@ export function AdminAssignmentDetail() {
   const [plagStarting, setPlagStarting] = useState(false);
   const [expanded, setExpanded] = useState({});
   const testFileInputRef = useRef(null);
+  const resourceFileInputRef = useRef(null);
   const sampleFileInputRef = useRef(null);
   const queueWasActive = useRef(false);
   const expandedRef = useRef(expanded);
@@ -136,6 +143,7 @@ export function AdminAssignmentDetail() {
       adminGetSubAssignment(assignmentId).then((data) => {
         setAssignment(data?.assignment || null);
         setTests(data?.tests || []);
+        setResources(data?.resources || []);
       }),
     [assignmentId]
   );
@@ -257,6 +265,50 @@ export function AdminAssignmentDetail() {
     }, 4000);
     return () => clearInterval(timer);
   }, [plagRunning, diffRunning, loadPlagiarism, loadDiffPlag]);
+
+  const uploadResources = async () => {
+    if (resourceFiles.length === 0) {
+      setError('Choose at least one resource file.');
+      return;
+    }
+    setUploadingResources(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const data = await adminUploadAssignmentResources(assignmentId, resourceFiles);
+      setResourceFiles([]);
+      if (resourceFileInputRef.current) resourceFileInputRef.current.value = '';
+      await loadAssignment();
+      const uploaded = data?.uploaded || [];
+      const failed = data?.failed || [];
+      if (uploaded.length > 0) {
+        setNotice(`Uploaded ${uploaded.length} resource${uploaded.length === 1 ? '' : 's'}.`);
+      }
+      if (failed.length > 0) {
+        setError(`Some uploads failed — ${failed.map((file) => `${file.name}: ${file.error}`).join('; ')}`);
+      }
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setUploadingResources(false);
+    }
+  };
+
+  const downloadResource = (file) => {
+    setError(null);
+    adminDownloadAssignmentResource(assignmentId, file.name)
+      .catch((err) => setError(err.message));
+  };
+
+  const deleteResource = (file) => {
+    if (!window.confirm(`Delete resource "${file.name}"?`)) return;
+    setError(null);
+    setNotice(null);
+    adminDeleteAssignmentResource(assignmentId, file.name)
+      .then(() => loadAssignment())
+      .then(() => setNotice(`Deleted "${file.name}".`))
+      .catch((err) => setError(err.message));
+  };
 
   const uploadTest = async () => {
     if (testFiles.length === 0) {
@@ -657,6 +709,62 @@ export function AdminAssignmentDetail() {
           </div>
           {assignment.instructions && (
             <p className="text-sm text-gray-600 whitespace-pre-wrap">{assignment.instructions}</p>
+          )}
+        </div>
+
+        <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+          <div className="px-6 py-4 border-b border-gray-100">
+            <h2 className="font-semibold text-gray-800">Resources</h2>
+            <p className="mt-1 text-xs text-gray-500">
+              Specifications, rubrics, and other files for students to download and read. Maximum 100 MB per file.
+            </p>
+          </div>
+          <div className="px-6 py-4 border-b border-gray-100 bg-gray-50 flex flex-wrap items-center gap-2">
+            <input
+              ref={resourceFileInputRef}
+              type="file"
+              multiple
+              onChange={(e) => setResourceFiles(Array.from(e.target.files || []))}
+              disabled={uploadingResources}
+              className="text-sm text-gray-600"
+            />
+            <button
+              onClick={uploadResources}
+              disabled={uploadingResources || resourceFiles.length === 0}
+              className="px-3 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 disabled:opacity-50 transition"
+            >
+              {uploadingResources ? 'Uploading...' : 'Upload Resources'}
+            </button>
+          </div>
+          {resources.length === 0 ? (
+            <div className="px-6 py-4 text-sm text-gray-400">No resources uploaded yet.</div>
+          ) : (
+            <div className="divide-y divide-gray-100">
+              {resources.map((file) => (
+                <div key={file.name} className="px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <code className="text-sm text-gray-900 break-all">{file.name}</code>
+                    <span className="text-xs text-gray-400 whitespace-nowrap">
+                      {formatSize(file.size)} · {new Date(file.modified).toLocaleDateString()}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-3 shrink-0">
+                    <button
+                      onClick={() => downloadResource(file)}
+                      className="text-sm text-blue-600 hover:text-blue-700 font-medium"
+                    >
+                      Download
+                    </button>
+                    <button
+                      onClick={() => deleteResource(file)}
+                      className="text-sm text-red-600 hover:text-red-700 font-medium"
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
           )}
         </div>
 
