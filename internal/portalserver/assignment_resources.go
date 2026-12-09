@@ -53,7 +53,9 @@ func (s *Server) handleAdminAssignmentResources(w http.ResponseWriter, r *http.R
 			break
 		}
 		if err != nil {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "failed to read multipart upload"})
+			writeJSON(w, http.StatusBadRequest, map[string]any{
+				"error": "failed to read multipart upload", "uploaded": uploaded, "failed": failed,
+			})
 			return
 		}
 		if part.FormName() != "file" || part.FileName() == "" {
@@ -132,9 +134,15 @@ func (s *Server) handleStudentAssignmentResource(w http.ResponseWriter, r *http.
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
 		return
 	}
+	file, err := os.Open(path)
+	if err != nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
+		return
+	}
+	defer file.Close()
 	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", name))
 	s.logActivity(claims.StudentID, claims.Username, activityDownload, name)
-	http.ServeFile(w, r, path)
+	http.ServeContent(w, r, name, info.ModTime(), file)
 }
 
 func serveAssignmentResource(w http.ResponseWriter, r *http.Request, path, name string) {
@@ -143,6 +151,12 @@ func serveAssignmentResource(w http.ResponseWriter, r *http.Request, path, name 
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
 		return
 	}
+	file, err := os.Open(path)
+	if err != nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
+		return
+	}
+	defer file.Close()
 	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", name))
-	http.ServeFile(w, r, path)
+	http.ServeContent(w, r, name, info.ModTime(), file)
 }

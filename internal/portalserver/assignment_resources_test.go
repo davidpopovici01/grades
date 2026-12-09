@@ -141,6 +141,28 @@ func TestAssignmentResourcesLifecycle(t *testing.T) {
 		t.Fatalf("resources after delete: %+v", resources)
 	}
 
+	indexContent := []byte("<html><body>Assignment index</body></html>")
+	rec = uploadAssignmentResources(t, handler, assignmentID, []assignmentResourceUpload{
+		{name: "index.html", content: indexContent},
+	}, "test-teacher-token")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("upload index.html: %d %s", rec.Code, rec.Body.String())
+	}
+	for _, path := range []string{
+		fmt.Sprintf("/api/admin/submissions/assignments/%d/resources/index.html", assignmentID),
+		fmt.Sprintf("/api/submissions/%d/resources/index.html", assignmentID),
+	} {
+		var download *httptest.ResponseRecorder
+		if strings.HasPrefix(path, "/api/admin/") {
+			download = adminRequest(t, handler, http.MethodGet, path, nil)
+		} else {
+			download = studentGet(t, handler, cookies, path)
+		}
+		if download.Code != http.StatusOK || !bytes.Equal(download.Body.Bytes(), indexContent) {
+			t.Fatalf("index.html download %s: %d %q", path, download.Code, download.Body.String())
+		}
+	}
+
 	rec = adminRequest(t, handler, http.MethodDelete,
 		fmt.Sprintf("/api/admin/submissions/assignments/%d", assignmentID), nil)
 	if rec.Code != http.StatusOK {
@@ -205,5 +227,14 @@ func TestAssignmentResourcesMultipartError(t *testing.T) {
 	handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "failed to read multipart upload") {
 		t.Fatalf("malformed multipart upload: %d %s", rec.Code, rec.Body.String())
+	}
+	var response struct {
+		Uploaded []string `json:"uploaded"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &response); err != nil {
+		t.Fatal(err)
+	}
+	if len(response.Uploaded) != 1 || response.Uploaded[0] != "spec.pdf" {
+		t.Fatalf("stored files missing from error response: %+v", response)
 	}
 }
