@@ -272,7 +272,7 @@ export function AdminCourseDetail({ courseYearId, termId, onUnpublished }) {
                       )}
                       {(student.extraCreditEnabled === true || (student.extraCreditEnabled !== false && (student.bonusPoints || 0) > 0)) && (
                         <span className={`ml-1 ${(student.bonusPoints || 0) > 0 ? 'text-green-600' : 'text-gray-400'}`}>
-                          (+{Number(student.bonusPoints || 0).toString()})
+                          (+{Number(Number(student.bonusPoints || 0).toFixed(1)).toString()})
                         </span>
                       )}
                     </td>
