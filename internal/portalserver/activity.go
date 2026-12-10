@@ -9,12 +9,17 @@ import (
 
 // Activity event kinds recorded in activity_events.
 const (
-	activityLogin          = "login"
-	activityLoginFailed    = "login_failed"
-	activitySubmit         = "submit"
-	activityUpload         = "upload"
-	activityDownload       = "download"
-	activityPasswordChange = "password_change"
+	activityLogin              = "login"
+	activityLoginFailed        = "login_failed"
+	activitySubmit             = "submit"
+	activityUpload             = "upload"
+	activityDownload           = "download"
+	activityPasswordChange     = "password_change"
+	activityDiscussionCreate   = "discussion_create"
+	activityDiscussionReply    = "discussion_reply"
+	activityDiscussionModerate = "discussion_moderate"
+	activityDiscussionVote     = "discussion_vote"
+	activityDiscussionUpload   = "discussion_upload"
 )
 
 // ActivityEvent is one recorded portal action.

@@ -7,7 +7,7 @@ Guidance for AI agents and contributors working in this repository.
 `grades` is a teacher's gradebook tool:
 
 - **CLI** (`main.go`, `cmd/`, `internal/app`, `internal/db`): interactive terminal app for tracking grades, terms, and course years, including rubric-based grading that fills printable DOCX rubrics linked to assignments. SQLite via `modernc.org/sqlite` (pure Go, no CGO).
-- **Portal server** (`cmd/portal`, `internal/portalserver`): HTTP server students use to see grades, download materials, and upload code submissions (Python/Java, graded by harnesses, plagiarism checks via JPlag plus a built-in pure-Go diff check).
+- **Portal server** (`cmd/portal`, `internal/portalserver`): HTTP server students use to see grades, participate in moderated class Q&A and polls, download materials, and upload code submissions (Python/Java, graded by harnesses, plagiarism checks via JPlag plus a built-in pure-Go diff check). Discussion anonymity is only toward classmates; teachers always retain author identity and participation attribution.
 - **Portal frontend** (`portal-web`): React 19 + Vite + Tailwind SPA, built to `portal-web/dist` and served as static files by the portal server.
 
 ## Workflow rules

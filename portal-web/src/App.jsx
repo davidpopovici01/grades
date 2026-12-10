@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { useAuth } from './hooks/useAuth';
 import { courseKey, readStoredCourseKey, writeStoredCourseKey } from './hooks/useCourseSelection';
@@ -20,6 +20,10 @@ import { AdminActivity } from './components/AdminActivity';
 import { Materials } from './components/Materials';
 import { Submissions } from './components/Submissions';
 import { UpcomingAssignments } from './components/UpcomingAssignments';
+
+const Discussion = lazy(() => import('./components/Discussion').then((module) => ({ default: module.Discussion })));
+const AdminDiscussion = lazy(() => import('./components/AdminDiscussion').then((module) => ({ default: module.AdminDiscussion })));
+const discussionFallback = <div className="py-16 text-center text-sm text-gray-500" role="status">Loading Class Q&amp;A…</div>;
 
 function App() {
   const { user, loading, error, login, logout, checkAuth } = useAuth();
@@ -74,6 +78,9 @@ function App() {
         <Route path="/admin/submissions/:id/scan" element={<AdminSubmissionScan />} />
         <Route path="/admin/submissions/:id/plag-diff/:a/:b" element={<AdminPlagPairDiff />} />
         <Route path="/admin/activity" element={<AdminActivity />} />
+        <Route path="/admin/discussion" element={<Suspense fallback={discussionFallback}><AdminDiscussion /></Suspense>} />
+        <Route path="/admin/discussion/stats" element={<Suspense fallback={discussionFallback}><AdminDiscussion stats /></Suspense>} />
+        <Route path="/admin/discussion/:threadId" element={<Suspense fallback={discussionFallback}><AdminDiscussion /></Suspense>} />
 
         {/* Student routes */}
         <Route
@@ -121,6 +128,8 @@ function App() {
                   />
                   <Route path="/materials" element={<Materials selectedCourseKey={selectedCourseKey} />} />
                   <Route path="/submissions" element={<Submissions selectedCourseKey={selectedCourseKey} />} />
+                  <Route path="/discussion" element={<Suspense fallback={discussionFallback}><Discussion course={courses[selectedCourseIdx]} user={user} coursesLoaded={Boolean(gradesData)} /></Suspense>} />
+                  <Route path="/discussion/:threadId" element={<Suspense fallback={discussionFallback}><Discussion course={courses[selectedCourseIdx]} user={user} coursesLoaded={Boolean(gradesData)} /></Suspense>} />
                   <Route
                     path="/what-if"
                     element={

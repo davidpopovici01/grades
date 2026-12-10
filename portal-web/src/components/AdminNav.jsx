@@ -5,6 +5,7 @@ const NAV_LINKS = [
   { to: '/admin', label: 'Overview', exact: true },
   { to: '/admin/materials', label: 'Materials' },
   { to: '/admin/submissions', label: 'Submissions' },
+  { to: '/admin/discussion', label: 'Class Q&A' },
   { to: '/admin/activity', label: 'Activity' },
 ];
 
@@ -21,42 +22,17 @@ export function AdminNav({ courses, selectedKey, onSelectCourse, wide = false, c
     }`;
 
   return (
-    <nav className="bg-white shadow-sm border-b border-gray-200">
-      <div
-        className={`${wide ? 'max-w-6xl' : 'max-w-5xl'} mx-auto px-4 py-3 flex items-center justify-between gap-4`}
-      >
-        <div className="flex items-center gap-4 min-w-0">
-          <span className="font-semibold text-gray-800">Grades Admin</span>
-          <div className="flex gap-1">
-            {NAV_LINKS.map((link) => {
-              const active = link.exact
-                ? location.pathname === link.to
-                : location.pathname.startsWith(link.to);
-              return (
-                <Link key={link.to} to={link.to} className={navClass(active)}>
-                  {link.label}
-                </Link>
-              );
-            })}
-          </div>
-          {crumb && (
-            <>
-              <span className="text-gray-400">/</span>
-              <span className="text-gray-600 text-sm truncate">{crumb}</span>
-            </>
-          )}
+    <nav className="bg-white shadow-sm border-b border-gray-200" aria-label="Teacher portal">
+      <div className={`${wide ? 'max-w-7xl' : 'max-w-5xl'} mx-auto px-4 py-3`}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3"><span className="font-semibold text-gray-800">Grades Admin</span>{crumb && <span className="truncate text-sm text-gray-500">/ {crumb}</span>}</div>
+          <div className="flex items-center gap-3"><CourseSelect courses={courses} value={selectedKey} onChange={onSelectCourse} /><button onClick={() => { sessionStorage.removeItem('adminToken'); navigate('/admin/login'); }} className="text-red-600 hover:text-red-700 font-medium text-sm">Sign Out</button></div>
         </div>
-        <div className="flex items-center gap-3 shrink-0">
-          <CourseSelect courses={courses} value={selectedKey} onChange={onSelectCourse} />
-          <button
-            onClick={() => {
-              sessionStorage.removeItem('adminToken');
-              navigate('/admin/login');
-            }}
-            className="text-red-600 hover:text-red-700 font-medium text-sm"
-          >
-            Sign Out
-          </button>
+        <div className="mt-2 flex gap-1 overflow-x-auto pb-1">
+          {NAV_LINKS.map((link) => {
+            const active = link.exact ? location.pathname === link.to : location.pathname.startsWith(link.to);
+            return <Link key={link.to} to={link.to} className={`${navClass(active)} whitespace-nowrap`}>{link.label}</Link>;
+          })}
         </div>
       </div>
     </nav>

@@ -54,5 +54,6 @@ $env:PORTAL_JWT_SECRET_FILE = $SECRET_FILE
 $env:PORTAL_TEACHER_TOKEN_FILE = $TOKEN_FILE
 $env:PORTAL_ADDR = "localhost:8080"
 $env:PORTAL_COOKIE_SECURE = "false"
+$env:PORTAL_DISCUSSION_DIR = "$LOCAL_DIR/discussions"
 
 go run ./cmd/portal

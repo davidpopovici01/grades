@@ -18,18 +18,21 @@ var Version = "dev"
 
 // Config holds the portal server configuration.
 type Config struct {
-	StaticDir       string
-	DBPath          string
-	JWTSecret       []byte
-	TeacherToken    string
-	Addr            string
-	CookieSecure    bool
-	CookieDomain    string
-	RateLimitPerMin int
-	MaterialsDir    string
-	SubmissionsDir  string
-	JPlagJar        string
-	DemoPassword    string
+	StaticDir               string
+	DBPath                  string
+	JWTSecret               []byte
+	TeacherToken            string
+	Addr                    string
+	CookieSecure            bool
+	CookieDomain            string
+	RateLimitPerMin         int
+	MaterialsDir            string
+	SubmissionsDir          string
+	DiscussionDir           string
+	DiscussionMaxImageBytes int64
+	DiscussionMaxImages     int
+	JPlagJar                string
+	DemoPassword            string
 }
 
 type submissionLockKey struct {
@@ -90,6 +93,15 @@ func NewServer(cfg Config) (*Server, error) {
 	if cfg.SubmissionsDir == "" {
 		cfg.SubmissionsDir = "./submissions"
 	}
+	if cfg.DiscussionDir == "" {
+		cfg.DiscussionDir = "./discussions"
+	}
+	if cfg.DiscussionMaxImageBytes <= 0 {
+		cfg.DiscussionMaxImageBytes = 10 << 20
+	}
+	if cfg.DiscussionMaxImages <= 0 {
+		cfg.DiscussionMaxImages = 8
+	}
 	if cfg.JPlagJar == "" {
 		cfg.JPlagJar = "/opt/portal/lib/jplag.jar"
 	}
@@ -97,6 +109,7 @@ func NewServer(cfg Config) (*Server, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to open portal database: %w", err)
 	}
+	store.discussionDir = cfg.DiscussionDir
 
 	server := &Server{
 		config:          cfg,
@@ -213,6 +226,36 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/admin/submissions/submissions/{id}/files/{name}", s.adminAuth(s.handleAdminSubSubmissionFile))
 	mux.HandleFunc("/api/admin/submissions/queue", s.adminAuth(s.handleAdminSubQueue))
 	mux.HandleFunc("/api/admin/submissions/disk", s.adminAuth(s.handleAdminSubDisk))
+
+	// Class discussions. Student and admin handlers share authorization-safe
+	// business logic; adminAuth establishes the teacher trust boundary.
+	for _, prefix := range []string{"/api", "/api/admin"} {
+		admin := prefix == "/api/admin"
+		wrap := func(handler http.HandlerFunc) http.HandlerFunc { return handler }
+		if admin {
+			wrap = s.adminAuth
+		}
+		mux.HandleFunc(prefix+"/discussions", wrap(s.handleDiscussions))
+		mux.HandleFunc(prefix+"/discussions/categories", wrap(s.handleDiscussionCategories))
+		mux.HandleFunc(prefix+"/discussions/related", wrap(s.handleDiscussionRelated))
+		mux.HandleFunc(prefix+"/discussions/{id}", wrap(s.handleDiscussionByID))
+		mux.HandleFunc(prefix+"/discussions/{id}/", wrap(s.handleDiscussionActionRoutes))
+		mux.HandleFunc(prefix+"/discussion-entries", wrap(s.handleDiscussionEntries))
+		mux.HandleFunc(prefix+"/discussion-entries/{id}", wrap(s.handleDiscussionEntryByID))
+		mux.HandleFunc(prefix+"/discussion-entries/{id}/reactions", wrap(s.handleDiscussionReaction))
+		mux.HandleFunc(prefix+"/discussion-attachments", wrap(s.handleDiscussionAttachmentUpload))
+		mux.HandleFunc(prefix+"/discussion-attachments/{id}", wrap(s.handleDiscussionAttachmentByID))
+		mux.HandleFunc(prefix+"/discussion-stats", wrap(s.handleDiscussionStats))
+		if admin {
+			mux.HandleFunc(prefix+"/discussions/categories/{id}", wrap(s.handleDiscussionCategoryByID))
+			mux.HandleFunc(prefix+"/discussion-categories/{id}", wrap(s.handleDiscussionCategoryByID))
+			mux.HandleFunc(prefix+"/discussion-entries/{id}/endorse", wrap(s.handleDiscussionEndorse))
+			mux.HandleFunc(prefix+"/discussions/restrictions", wrap(s.handleDiscussionRestrictions))
+			mux.HandleFunc(prefix+"/discussion-stats/csv", wrap(s.handleDiscussionStatsCSV))
+		}
+	}
+	mux.HandleFunc("/api/discussion-notifications", s.handleDiscussionNotifications)
+	mux.HandleFunc("/api/discussion-notifications/{id}", s.handleDiscussionNotificationByID)
 
 	// Static files and SPA fallback. Unknown /api paths get a JSON 404 so the
 	// frontend never parses index.html as an API response.

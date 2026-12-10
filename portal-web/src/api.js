@@ -624,3 +624,334 @@ export const adminGetSubQueue = () =>
 // endpoints without an Authorization header.
 export const adminCreateSession = () =>
   adminFetch('/admin/session', { method: 'POST' });
+
+// ---- Class discussions ----
+
+const discussionQuery = (course, params = {}) => {
+  const query = new URLSearchParams();
+  if (course?.courseYearId !== undefined) query.set('courseYearId', course.courseYearId);
+  if (course?.termId !== undefined) query.set('termId', course.termId);
+  Object.entries(params).forEach(([key, value]) => {
+    if (value !== undefined && value !== null && value !== '' && value !== false) {
+      query.set(key, String(value));
+    }
+  });
+  const encoded = query.toString();
+  return encoded ? `?${encoded}` : '';
+};
+
+const discussionPath = (admin, path) => `${admin ? '/admin' : ''}${path}`;
+
+const discussionFetch = (admin, path, options = {}) =>
+  (admin ? adminFetch : apiFetch)(discussionPath(admin, path), options);
+
+const jsonOptions = (method, body) => ({
+  method,
+  ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+});
+
+const listFrom = (data, ...keys) => {
+  for (const key of keys) {
+    if (Array.isArray(data?.[key])) return data[key];
+  }
+  return Array.isArray(data) ? data : [];
+};
+
+function normalizeDiscussionItem(item) {
+  const poll = item.poll ? {
+    ...item.poll,
+    resultVisibility: item.poll.resultVisibility || item.poll.resultsVisibility,
+    participantCount: item.poll.participantCount ?? item.poll.voterCount,
+    options: (item.poll.options || []).map((option) => ({ ...option, text: option.text || option.label, voteCount: option.voteCount ?? option.votes ?? option.count })),
+  } : null;
+  return {
+    ...item,
+    type: item.type || item.kind,
+    acceptedAnswerId: item.acceptedAnswerId ?? item.acceptedEntryId ?? null,
+    duplicateTargetId: item.duplicateTargetId ?? item.duplicateOf ?? null,
+    deleted: item.deleted ?? Boolean(item.deletedAt),
+    mine: item.mine ?? Boolean(item.author?.isOwn),
+    teacher: item.teacher ?? item.author?.role === 'teacher',
+    staffOnly: item.staffOnly ?? item.kind === 'staff_note',
+    helpfulByMe: item.helpfulByMe ?? (typeof item.helpful === 'boolean' ? item.helpful : false),
+    meTooByMe: item.meTooByMe ?? (typeof item.meToo === 'boolean' ? item.meToo : false),
+    poll,
+  };
+}
+
+export function normalizeDiscussionFeed(data) {
+  const threads = listFrom(data, 'threads', 'items', 'discussions').map(normalizeDiscussionItem);
+  return {
+    threads,
+    nextCursor: data?.nextCursor || data?.page?.nextCursor || '',
+    unreadCount: Number(data?.unreadCount ?? threads.filter((thread) => thread.unread).length),
+    total: Number(data?.total ?? data?.count ?? threads.length),
+  };
+}
+
+export function normalizeDiscussionDetail(data) {
+  const thread = normalizeDiscussionItem(data?.thread || data || {});
+  const entries = listFrom(data, 'entries').length > 0 ? listFrom(data, 'entries') : listFrom(thread, 'entries');
+  const answers = listFrom(data, 'answers').length > 0 ? listFrom(data, 'answers') : listFrom(thread, 'answers');
+  const comments = listFrom(data, 'comments').length > 0 ? listFrom(data, 'comments') : listFrom(thread, 'comments');
+  return {
+    thread,
+    answers: (answers.length > 0 ? answers : entries.filter((entry) => entry.kind === 'answer')).map(normalizeDiscussionItem),
+    comments: (comments.length > 0 ? comments : entries.filter((entry) => entry.kind !== 'answer')).map(normalizeDiscussionItem),
+    permissions: data?.permissions || thread.permissions || {},
+  };
+}
+
+export const normalizeDiscussionCategories = (data) => listFrom(data, 'categories', 'items');
+
+export const getDiscussionCategories = (course, admin = false) =>
+  discussionFetch(admin, `/discussions/categories${discussionQuery(course)}`).then(normalizeDiscussionCategories);
+
+const dateBoundary = (value, end = false) => {
+  if (!value) return '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    const date = new Date(`${value}T${end ? '23:59:59.999' : '00:00:00.000'}`);
+    return date.toISOString();
+  }
+  return value;
+};
+
+const feedParams = (filters) => {
+  const params = {
+    q: filters.search,
+    categoryId: filters.categoryId,
+    from: dateBoundary(filters.from),
+    to: dateBoundary(filters.to, true),
+    order: filters.sort === 'newest' ? 'created' : 'activity',
+    cursor: filters.cursor,
+    limit: filters.limit,
+    kind: filters.type,
+  };
+  if (filters.filter === 'deleted') params.includeDeleted = true;
+  else if (filters.filter === 'aging') params.unresolved = true;
+  else if (filters.filter && filters.filter !== 'all') params[filters.filter] = true;
+  return params;
+};
+
+export const getDiscussions = (course, filters = {}, admin = false) =>
+  discussionFetch(admin, `/discussions${discussionQuery(course, feedParams(filters))}`).then((data) => {
+    const feed = normalizeDiscussionFeed(data);
+    if (filters.type) feed.threads = feed.threads.filter((thread) => thread.type === filters.type);
+    if (filters.filter === 'deleted') feed.threads = feed.threads.filter((thread) => thread.deleted);
+    if (filters.filter === 'aging') feed.threads = feed.threads.filter((thread) => !thread.acceptedAnswerId && Date.now() - new Date(thread.createdAt).getTime() >= 72 * 60 * 60 * 1000);
+    return feed;
+  });
+
+export const getDiscussion = (course, threadId, admin = false) =>
+  discussionFetch(admin, `/discussions/${encodeURIComponent(threadId)}${discussionQuery(course)}`).then(normalizeDiscussionDetail);
+
+export const getRelatedDiscussions = (course, query, admin = false) =>
+  discussionFetch(admin, `/discussions/related${discussionQuery(course, { q: query })}`).then(normalizeDiscussionFeed);
+
+export const createDiscussion = (course, body, admin = false) =>
+  discussionFetch(admin, `/discussions${discussionQuery(course)}`, jsonOptions('POST', body));
+
+export const updateDiscussion = (threadId, body, admin = false) =>
+  discussionFetch(admin, `/discussions/${encodeURIComponent(threadId)}`, jsonOptions('PATCH', body));
+
+export const deleteDiscussion = (threadId, admin = false) =>
+  discussionFetch(admin, `/discussions/${encodeURIComponent(threadId)}`, { method: 'DELETE' });
+
+export const restoreDiscussion = (threadId) =>
+  adminFetch(`/admin/discussions/${encodeURIComponent(threadId)}`, jsonOptions('PATCH', { restore: true }));
+
+export const moderateDiscussion = (threadId, body) => {
+  const update = { ...body };
+  if (body.approval) {
+    update.pending = body.approval === 'approved' ? false : true;
+    update.moderationFeedback = body.feedback || '';
+    delete update.approval;
+    delete update.feedback;
+  }
+  if (body.duplicateTargetId) {
+    update.duplicateOf = Number(body.duplicateTargetId);
+    delete update.duplicateTargetId;
+  }
+  return adminFetch(`/admin/discussions/${encodeURIComponent(threadId)}`, jsonOptions('PATCH', update));
+};
+
+export const setDiscussionAcceptance = (threadId, answerId, admin = false) =>
+  discussionFetch(admin, `/discussions/${encodeURIComponent(threadId)}/accept`, jsonOptions('POST', { entryId: answerId || null }));
+
+export const setDiscussionFollow = (threadId, following) =>
+  apiFetch(`/discussions/${encodeURIComponent(threadId)}/follow`, { method: following ? 'POST' : 'DELETE' });
+
+export const setDiscussionBookmark = (threadId, bookmarked) =>
+  apiFetch(`/discussions/${encodeURIComponent(threadId)}/bookmark`, { method: bookmarked ? 'POST' : 'DELETE' });
+
+export const markDiscussionRead = (threadId) =>
+  apiFetch(`/discussions/${encodeURIComponent(threadId)}/read`, { method: 'POST' });
+
+export const setDiscussionReaction = (threadId, reaction, active) =>
+  apiFetch(`/discussions/${encodeURIComponent(threadId)}/reactions`, { method: active ? 'POST' : 'DELETE' });
+
+export const createDiscussionEntry = (course, body, admin = false) =>
+  discussionFetch(admin, `/discussion-entries${discussionQuery(course)}`, jsonOptions('POST', body));
+
+export const updateDiscussionEntry = (entryId, body, admin = false) =>
+  discussionFetch(admin, `/discussion-entries/${encodeURIComponent(entryId)}`, jsonOptions('PATCH', body));
+
+export const deleteDiscussionEntry = (entryId, admin = false) =>
+  discussionFetch(admin, `/discussion-entries/${encodeURIComponent(entryId)}`, { method: 'DELETE' });
+
+export const restoreDiscussionEntry = (entryId) =>
+  adminFetch(`/admin/discussion-entries/${encodeURIComponent(entryId)}`, jsonOptions('PATCH', { restore: true }));
+
+export const endorseDiscussionEntry = (entryId, endorsed) =>
+  adminFetch(`/admin/discussion-entries/${encodeURIComponent(entryId)}/endorse`, jsonOptions('POST', { endorsed }));
+
+export const setDiscussionEntryReaction = (entryId, reaction, active) =>
+  apiFetch(`/discussion-entries/${encodeURIComponent(entryId)}/reactions`, { method: active ? 'POST' : 'DELETE' });
+
+export const getDiscussionRevisions = ({ threadId, entryId }, admin = false) => {
+  const query = entryId ? discussionQuery(null, { entryId }) : '';
+  return discussionFetch(admin, `/discussions/${encodeURIComponent(threadId)}/revisions${query}`).then((data) => listFrom(data, 'revisions', 'items'));
+};
+
+export const voteDiscussionPoll = (threadId, optionIds, admin = false) =>
+  discussionFetch(admin, `/discussions/${encodeURIComponent(threadId)}/vote`, jsonOptions('POST', { optionIds }));
+
+export const getDiscussionNotifications = (filters = {}) =>
+  apiFetch(`/discussion-notifications${discussionQuery(null, filters)}`).then((data) => ({
+    notifications: listFrom(data, 'notifications', 'items').map((notification) => ({ ...notification, type: notification.type || notification.kind })),
+    nextCursor: data?.nextCursor || data?.page?.nextCursor || '',
+    unreadCount: Number(data?.unreadCount || 0),
+  }));
+
+export const getDiscussionNotificationCount = () =>
+  getDiscussionNotifications().then((data) => data.unreadCount);
+
+export const markDiscussionNotificationRead = (notificationId, read = true) =>
+  apiFetch(`/discussion-notifications/${encodeURIComponent(notificationId)}`, { method: read ? 'POST' : 'DELETE' });
+
+export const markAllDiscussionNotificationsRead = () =>
+  apiFetch('/discussion-notifications', { method: 'POST' });
+
+export const getMyDiscussionStats = (course) =>
+  apiFetch(`/discussion-stats${discussionQuery(course)}`).then((data) => {
+    const stats = data?.stats || data || {};
+    return { ...stats, threadsRead: stats.threadsRead ?? stats.reads };
+  });
+
+function normalizeAdminDiscussionStats(data) {
+  const summary = { ...(data?.summary || data || {}) };
+  summary.nonparticipants = data?.nonparticipants?.length ?? summary.nonparticipants ?? 0;
+  summary.unresolvedQuestions = summary.unresolvedQuestions ?? 0;
+  return {
+    ...data,
+    summary,
+    students: (data?.students || []).map((student) => ({
+      ...student,
+      threadsRead: student.threadsRead ?? student.reads,
+      lastActiveAt: student.lastActiveAt || student.lastActivityAt,
+    })),
+    activityByDate: (data?.activityByDate || []).map((row) => ({ ...row, count: row.count ?? Number(row.threads || 0) + Number(row.answers || 0) + Number(row.comments || 0) })),
+    activityByCategory: (data?.activityByCategory || []).map((row) => ({ ...row, categoryName: row.categoryName || row.category, count: row.count ?? row.threads })),
+  };
+}
+
+export const getAdminDiscussionStats = (course, filters = {}) =>
+  adminFetch(`/admin/discussion-stats${discussionQuery(course, { ...filters, from: dateBoundary(filters.from), to: dateBoundary(filters.to, true) })}`).then(normalizeAdminDiscussionStats);
+
+const attachmentUpload = async (admin, target, files) => {
+  const attachments = [];
+  for (const { file, altText } of files) {
+    const form = new FormData();
+    form.set('threadId', target.threadId);
+    if (target.entryId) form.set('entryId', target.entryId);
+    form.set('altText', altText);
+    form.set('file', file);
+    const token = admin ? sessionStorage.getItem('adminToken') || '' : '';
+    const res = await fetch(`${API_BASE}${discussionPath(admin, '/discussion-attachments')}`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: admin ? { Authorization: `Bearer ${token}` } : undefined,
+      body: form,
+    });
+    if (res.status === 401 && !admin) window.dispatchEvent(new CustomEvent('auth:unauthorized'));
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      const error = new Error(data?.error || `HTTP ${res.status}`);
+      error.status = res.status;
+      error.data = data;
+      throw error;
+    }
+    if (data?.attachment) attachments.push(data.attachment);
+  }
+  return { attachments };
+};
+
+export const uploadDiscussionAttachments = (target, files, admin = false) =>
+  attachmentUpload(admin, target, files);
+
+export const deleteDiscussionAttachment = (attachmentId, admin = false) =>
+  discussionFetch(admin, `/discussion-attachments/${encodeURIComponent(attachmentId)}`, { method: 'DELETE' });
+
+export const discussionAttachmentURL = (attachmentId) =>
+  `${API_BASE}/discussion-attachments/${encodeURIComponent(attachmentId)}`;
+
+export const getAdminDiscussionAttachment = (attachmentId) => {
+  const token = sessionStorage.getItem('adminToken') || '';
+  return fetch(`${API_BASE}/admin/discussion-attachments/${encodeURIComponent(attachmentId)}`, {
+    credentials: 'same-origin',
+    headers: { Authorization: `Bearer ${token}` },
+  }).then(async (res) => {
+    if (!res.ok) {
+      const data = await res.json().catch(() => null);
+      const error = new Error(data?.error || `HTTP ${res.status}`);
+      error.status = res.status;
+      throw error;
+    }
+    return res.blob();
+  });
+};
+
+export const saveDiscussionCategory = (course, category) =>
+  adminFetch(`/admin/discussions/categories${category.id ? `/${encodeURIComponent(category.id)}` : ''}${discussionQuery(course)}`, jsonOptions(category.id ? 'PATCH' : 'POST', {
+    ...category,
+    courseYearId: course.courseYearId,
+    termId: course.termId,
+    sortOrder: Number(category.sortOrder ?? category.order ?? 0),
+  }));
+
+export const deleteDiscussionCategory = (course, categoryId) =>
+  adminFetch(`/admin/discussions/categories/${encodeURIComponent(categoryId)}${discussionQuery(course)}`, { method: 'DELETE' });
+
+export const getDiscussionRestrictions = (course) =>
+  adminFetch(`/admin/discussions/restrictions${discussionQuery(course)}`).then((data) => listFrom(data, 'restrictions', 'items'));
+
+export const setDiscussionRestriction = (course, body) =>
+  adminFetch(`/admin/discussions/restrictions${discussionQuery(course)}`, jsonOptions('POST', body));
+
+export const removeDiscussionRestriction = (course, studentId) =>
+  adminFetch(`/admin/discussions/restrictions${discussionQuery(course, { studentId })}`, { method: 'DELETE' });
+
+export const downloadAdminDiscussionStats = async (course, filters = {}) => {
+  const token = sessionStorage.getItem('adminToken') || '';
+  const res = await fetch(`${API_BASE}/admin/discussion-stats/csv${discussionQuery(course, { ...filters, from: dateBoundary(filters.from), to: dateBoundary(filters.to, true) })}`, {
+    credentials: 'same-origin',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => null);
+    const error = new Error(data?.error || `HTTP ${res.status}`);
+    error.status = res.status;
+    throw error;
+  }
+  const blob = await res.blob();
+  const disposition = res.headers.get('Content-Disposition') || '';
+  const match = disposition.match(/filename="?([^";]+)"?/);
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = match?.[1] || 'discussion-stats.csv';
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+};

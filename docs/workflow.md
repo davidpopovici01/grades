@@ -315,6 +315,16 @@ grades publish
 
 See [`portal-deployment.md`](portal-deployment.md) for setup.
 
+### Class Q&A And Announcements
+
+The portal's **Discussion** page is separate from grade snapshots. Students can ask questions, start statements or discussions, answer classmates, comment, upload images with alt text, vote in polls, follow threads, and bookmark or search class posts. Questions can be marked resolved by accepting an answer; teacher endorsements are a separate quality signal.
+
+Students can display their names or choose **Anonymous to classmates**. Anonymous authors receive a pseudonym that is stable within one thread but changes across threads. The teacher always sees the real author, including in participation reports and moderation tools. **Private to teacher** is a separate option for questions classmates should not see.
+
+Use **Admin → Discussion** to create and schedule announcements, organize categories and posting templates, answer or endorse questions, pin or lock threads, handle duplicates, review edits, approve or decline pending posts, add staff-only notes, and temporarily restrict posting. The statistics view reports each student's questions, statements, answers, comments, accepted answers, endorsements, helpful votes, and poll participation, plus class response times and nonparticipants. Reports can be filtered and exported as CSV. These measurements do not automatically change any grade.
+
+Notifications are in-app rather than email. Students see only their own statistics, not a class leaderboard. Discussion content remains available to the teacher if a student leaves the roster, but that student loses access; deleting a published course also deletes its discussion records and uploaded images.
+
 ## 9. Backup And Repair
 
 Backup:
