@@ -352,7 +352,7 @@ func TestValidateUploadSet(t *testing.T) {
 			for _, name := range tt.files {
 				files = append(files, uploadedFile{name: name})
 			}
-			got := validateUploadSet(expected, files)
+			got := validateUploadSet(expected, files, nil)
 			if got != tt.wantErr {
 				t.Fatalf("got %q, want %q", got, tt.wantErr)
 			}
@@ -458,6 +458,152 @@ func TestSubmissionUploadValidation(t *testing.T) {
 	}, nil)
 	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "closed") {
 		t.Fatalf("closed assignment: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+func assertAttemptDirFiles(t *testing.T, dir string, want map[string]string) {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatalf("read attempt directory: %v", err)
+	}
+	if len(entries) != len(want) {
+		t.Fatalf("attempt directory has %d entries, want %d: %v", len(entries), len(want), entries)
+	}
+	for name, wantContent := range want {
+		data, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil || string(data) != wantContent {
+			t.Fatalf("%s: %v %q, want %q", name, err, data, wantContent)
+		}
+	}
+}
+
+func assertLatestAttemptFiles(t *testing.T, server *Server, assignmentID int64, attempt int, want map[string]string) {
+	t.Helper()
+	latest, err := server.store.LatestSubSubmission(assignmentID, 1)
+	if err != nil || latest == nil || latest.Attempt != attempt {
+		t.Fatalf("latest attempt: %+v, %v; want attempt %d", latest, err, attempt)
+	}
+	files, err := server.store.ListSubFiles(latest.ID)
+	if err != nil {
+		t.Fatalf("list attempt files: %v", err)
+	}
+	recorded := map[string]int64{}
+	for _, f := range files {
+		recorded[f.Filename] = f.ByteSize
+	}
+	if len(recorded) != len(want) {
+		t.Fatalf("recorded files: %+v, want %+v", recorded, want)
+	}
+	for name, content := range want {
+		if size, ok := recorded[name]; !ok || size != int64(len(content)) {
+			t.Fatalf("recorded file %s: size %d, present %t; want %d", name, size, ok, len(content))
+		}
+	}
+	assertAttemptDirFiles(t, submissionDir(server.config.SubmissionsDir, assignmentID, 1, attempt), want)
+}
+
+func TestSlotReplacementKeepsReflection(t *testing.T) {
+	server, handler, cookies := newSubmissionsTestServer(t)
+	assignmentID := createTestAssignment(t, handler, map[string]any{
+		"expectedFilenames": "main.py\nhelper.py\nreflection.md",
+	})
+	initial := map[string]string{
+		"main.py": "print('v1')", "helper.py": "X = 1", "reflection.md": "# Reflection\n\nInitial thoughts.\n",
+	}
+	for name, content := range initial {
+		if rec := uploadSlot(t, handler, cookies, assignmentID, name, name, content, nil); rec.Code != http.StatusOK {
+			t.Fatalf("stage %s: %d %s", name, rec.Code, rec.Body.String())
+		}
+	}
+	if rec := studentPost(t, handler, cookies, fmt.Sprintf("/api/submissions/%d/submit", assignmentID)); rec.Code != http.StatusOK {
+		t.Fatalf("first submit: %d %s", rec.Code, rec.Body.String())
+	}
+	assertLatestAttemptFiles(t, server, assignmentID, 1, initial)
+
+	if rec := uploadSlot(t, handler, cookies, assignmentID, "main.py", "main.py", "print('v2')", nil); rec.Code != http.StatusOK {
+		t.Fatalf("replace main.py: %d %s", rec.Code, rec.Body.String())
+	}
+	rec := studentPost(t, handler, cookies, fmt.Sprintf("/api/submissions/%d/submit", assignmentID))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("second submit: %d %s", rec.Code, rec.Body.String())
+	}
+	var resp struct {
+		Submission struct {
+			Attempt int `json:"attempt"`
+			Files   []struct {
+				Name string `json:"name"`
+			} `json:"files"`
+		} `json:"submission"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatal(err)
+	}
+	if resp.Submission.Attempt != 2 || len(resp.Submission.Files) != 3 {
+		t.Fatalf("second submit response: %+v", resp.Submission)
+	}
+	updated := map[string]string{
+		"main.py": "print('v2')", "helper.py": initial["helper.py"], "reflection.md": initial["reflection.md"],
+	}
+	assertLatestAttemptFiles(t, server, assignmentID, 2, updated)
+	assertAttemptDirFiles(t, submissionDir(server.config.SubmissionsDir, assignmentID, 1, 1), initial)
+}
+
+func TestSubmissionUploadReplacementMergesPreviousFiles(t *testing.T) {
+	server, handler, cookies := newSubmissionsTestServer(t)
+	assignmentID := createTestAssignment(t, handler, map[string]any{
+		"expectedFilenames": "main.py\nhelper.py\nreflection.md",
+	})
+	initial := map[string]string{
+		"main.py": "print('v1')", "helper.py": "X = 1", "reflection.md": "# Reflection\n\nInitial thoughts.\n",
+	}
+	if rec := uploadSubmission(t, handler, cookies, assignmentID, initial, nil); rec.Code != http.StatusOK {
+		t.Fatalf("first upload: %d %s", rec.Code, rec.Body.String())
+	}
+	assertLatestAttemptFiles(t, server, assignmentID, 1, initial)
+
+	rec := uploadSubmission(t, handler, cookies, assignmentID, map[string]string{"main.py": "print('v2')"}, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("single-file replacement: %d %s", rec.Code, rec.Body.String())
+	}
+	var resp struct {
+		Submission struct {
+			Attempt int `json:"attempt"`
+			Files   []struct {
+				Name string `json:"name"`
+			} `json:"files"`
+		} `json:"submission"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatal(err)
+	}
+	if resp.Submission.Attempt != 2 || len(resp.Submission.Files) != 3 {
+		t.Fatalf("single-file replacement response: %+v", resp.Submission)
+	}
+	updated := map[string]string{
+		"main.py": "print('v2')", "helper.py": initial["helper.py"], "reflection.md": initial["reflection.md"],
+	}
+	assertLatestAttemptFiles(t, server, assignmentID, 2, updated)
+	assertAttemptDirFiles(t, submissionDir(server.config.SubmissionsDir, assignmentID, 1, 1), initial)
+}
+
+func TestSubmissionUploadMergedTotalLimit(t *testing.T) {
+	server, handler, cookies := newSubmissionsTestServer(t)
+	assignmentID := createTestAssignment(t, handler, map[string]any{
+		"expectedFilenames": "main.py\nreflection.md", "maxFileBytes": 100, "maxTotalBytes": 30,
+	})
+	initial := map[string]string{"main.py": "1234567890", "reflection.md": "123456789012345"}
+	if rec := uploadSubmission(t, handler, cookies, assignmentID, initial, nil); rec.Code != http.StatusOK {
+		t.Fatalf("first upload: %d %s", rec.Code, rec.Body.String())
+	}
+
+	rec := uploadSubmission(t, handler, cookies, assignmentID, map[string]string{"main.py": "12345678901234567890"}, nil)
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "total limit") {
+		t.Fatalf("merged total limit: %d %s", rec.Code, rec.Body.String())
+	}
+	assertLatestAttemptFiles(t, server, assignmentID, 1, initial)
+	if _, err := os.Stat(submissionDir(server.config.SubmissionsDir, assignmentID, 1, 2)); !os.IsNotExist(err) {
+		t.Fatalf("rejected replacement created attempt 2: %v", err)
 	}
 }
 
@@ -1297,11 +1443,12 @@ func TestTextAndFilesAssignments(t *testing.T) {
 	}, nil); rec.Code != http.StatusOK {
 		t.Fatalf("files upload: %d %s", rec.Code, rec.Body.String())
 	}
-	// A files upload missing one declared name is still rejected.
-	if rec := uploadSubmission(t, handler, cookies, filesID, map[string]string{
+	// A partial replacement carries the omitted document from the first attempt.
+	rec = uploadSubmission(t, handler, cookies, filesID, map[string]string{
 		"presentation.xlsx": "x", "demo.mp4": "y",
-	}, nil); rec.Code != http.StatusBadRequest {
-		t.Fatalf("files upload missing doc: %d %s", rec.Code, rec.Body.String())
+	}, nil)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"name":"doc.docx"`) {
+		t.Fatalf("files upload should carry doc forward: %d %s", rec.Code, rec.Body.String())
 	}
 
 	// Student test endpoint has nothing to run on a text assignment.
@@ -1312,7 +1459,7 @@ func TestTextAndFilesAssignments(t *testing.T) {
 }
 
 // TestSlotUploadFlow covers per-file uploads: files stage one at a time,
-// nothing is recorded until the student explicitly submits the complete set,
+// nothing is recorded until the student explicitly submits the initial set,
 // and the late-confirm flow applies at submit time.
 func TestSlotUploadFlow(t *testing.T) {
 	server, handler, cookies := newSubmissionsTestServer(t)
