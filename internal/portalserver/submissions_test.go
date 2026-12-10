@@ -607,6 +607,58 @@ func TestSubmissionUploadMergedTotalLimit(t *testing.T) {
 	}
 }
 
+func TestCarriedFileLimit(t *testing.T) {
+	server, handler, cookies := newSubmissionsTestServer(t)
+	for _, tt := range []struct {
+		name  string
+		slots bool
+	}{
+		{name: "whole request"},
+		{name: "slots", slots: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			assignmentID := createTestAssignment(t, handler, map[string]any{
+				"expectedFilenames": "main.py\nreflection.md", "maxFileBytes": 100, "maxTotalBytes": 1000,
+			})
+			initial := map[string]string{"main.py": "print('v1')", "reflection.md": "12345678901234567890"}
+			var rec *httptest.ResponseRecorder
+			if tt.slots {
+				for name, content := range initial {
+					if uploadRec := uploadSlot(t, handler, cookies, assignmentID, name, name, content, nil); uploadRec.Code != http.StatusOK {
+						t.Fatalf("stage %s: %d %s", name, uploadRec.Code, uploadRec.Body.String())
+					}
+				}
+				rec = studentPost(t, handler, cookies, fmt.Sprintf("/api/submissions/%d/submit", assignmentID))
+			} else {
+				rec = uploadSubmission(t, handler, cookies, assignmentID, initial, nil)
+			}
+			if rec.Code != http.StatusOK {
+				t.Fatalf("first submission: %d %s", rec.Code, rec.Body.String())
+			}
+
+			rec = adminRequest(t, handler, http.MethodPut, fmt.Sprintf("/api/admin/submissions/assignments/%d", assignmentID), map[string]any{
+				"courseYearId": 1, "termId": 1, "title": "HW1", "language": "python",
+				"expectedFilenames": "main.py\nreflection.md", "maxFileBytes": 12, "maxTotalBytes": 1000, "isOpen": true,
+			})
+			if rec.Code != http.StatusOK {
+				t.Fatalf("lower file limit: %d %s", rec.Code, rec.Body.String())
+			}
+			if tt.slots {
+				if uploadRec := uploadSlot(t, handler, cookies, assignmentID, "main.py", "main.py", "print('v2')", nil); uploadRec.Code != http.StatusOK {
+					t.Fatalf("stage replacement: %d %s", uploadRec.Code, uploadRec.Body.String())
+				}
+				rec = studentPost(t, handler, cookies, fmt.Sprintf("/api/submissions/%d/submit", assignmentID))
+			} else {
+				rec = uploadSubmission(t, handler, cookies, assignmentID, map[string]string{"main.py": "print('v2')"}, nil)
+			}
+			if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "file reflection.md exceeds 12 bytes") {
+				t.Fatalf("carried file limit: %d %s", rec.Code, rec.Body.String())
+			}
+			assertLatestAttemptFiles(t, server, assignmentID, 1, initial)
+		})
+	}
+}
+
 func TestSubmissionLateFlow(t *testing.T) {
 	server, handler, cookies := newSubmissionsTestServer(t)
 	assignmentID := createTestAssignment(t, handler, map[string]any{

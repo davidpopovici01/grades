@@ -1905,6 +1905,10 @@ func (s *Server) handleStudentSubmissionUpload(w http.ResponseWriter, r *http.Re
 		}
 		for _, alt := range slot.names {
 			if prev, ok := prevByName[strings.ToLower(alt)]; ok {
+				if prev.ByteSize > a.MaxFileBytes {
+					writeJSON(w, http.StatusBadRequest, map[string]string{"error": fmt.Sprintf("file %s exceeds %d bytes", prev.Filename, a.MaxFileBytes)})
+					return
+				}
 				subFiles = append(subFiles, SubFile{Filename: prev.Filename, ByteSize: prev.ByteSize})
 				merged = append(merged, mergedUpload{name: prev.Filename, sourcePath: filepath.Join(prevDir, prev.Filename)})
 				mergedTotal += prev.ByteSize
@@ -2280,6 +2284,10 @@ func (s *Server) handleStudentSubmissionSubmit(w http.ResponseWriter, r *http.Re
 		}
 		for _, alt := range slot.names {
 			if prev, ok := prevByName[strings.ToLower(alt)]; ok {
+				if prev.ByteSize > a.MaxFileBytes {
+					writeJSON(w, http.StatusBadRequest, map[string]string{"error": fmt.Sprintf("file %s exceeds %d bytes", prev.Filename, a.MaxFileBytes)})
+					return
+				}
 				name := prev.Filename
 				subFiles = append(subFiles, SubFile{Filename: name, ByteSize: prev.ByteSize})
 				merged = append(merged, mergedFile{name: name, fromDisk: prevDir})
