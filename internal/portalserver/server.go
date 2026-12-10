@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -31,13 +32,40 @@ type Config struct {
 	DemoPassword    string
 }
 
+type submissionLockKey struct {
+	assignmentID int64
+	studentPK    int
+}
+
+type submissionLockTracker struct {
+	mu    sync.Mutex
+	locks map[submissionLockKey]*sync.Mutex
+}
+
+func newSubmissionLockTracker() *submissionLockTracker {
+	return &submissionLockTracker{locks: map[submissionLockKey]*sync.Mutex{}}
+}
+
+func (t *submissionLockTracker) mutex(assignmentID int64, studentPK int) *sync.Mutex {
+	key := submissionLockKey{assignmentID: assignmentID, studentPK: studentPK}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	lock := t.locks[key]
+	if lock == nil {
+		lock = &sync.Mutex{}
+		t.locks[key] = lock
+	}
+	return lock
+}
+
 // Server is the student portal HTTP server, backed by a SQLite store.
 type Server struct {
-	config    Config
-	jwt       *JWTHelper
-	store     *Store
-	grader    *Grader
-	cooldowns *cooldownTracker
+	config          Config
+	jwt             *JWTHelper
+	store           *Store
+	grader          *Grader
+	cooldowns       *cooldownTracker
+	submissionLocks *submissionLockTracker
 	// demoEnabled reports whether the read-only demo account was seeded.
 	demoEnabled bool
 	// plagViewerDir holds the report viewer extracted from the JPlag jar;
@@ -71,11 +99,12 @@ func NewServer(cfg Config) (*Server, error) {
 	}
 
 	server := &Server{
-		config:      cfg,
-		jwt:         NewJWTHelper(cfg.JWTSecret),
-		store:       store,
-		cooldowns:   newCooldownTracker(),
-		demoEnabled: cfg.DemoPassword != "",
+		config:          cfg,
+		jwt:             NewJWTHelper(cfg.JWTSecret),
+		store:           store,
+		cooldowns:       newCooldownTracker(),
+		submissionLocks: newSubmissionLockTracker(),
+		demoEnabled:     cfg.DemoPassword != "",
 	}
 	if server.demoEnabled {
 		if err := store.SeedDemo(cfg.DemoPassword); err != nil {

@@ -1777,8 +1777,8 @@ func (s *Server) handleStudentSubmissionDetail(w http.ResponseWriter, r *http.Re
 	})
 }
 
-// handleStudentSubmissionUpload stores one attempt's files (all in one
-// multipart request); it never queues tests.
+// handleStudentSubmissionUpload stores one attempt from a multipart request,
+// carrying unchanged files over from the previous attempt; it never queues tests.
 func (s *Server) handleStudentSubmissionUpload(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
@@ -1854,8 +1854,77 @@ func (s *Server) handleStudentSubmissionUpload(w http.ResponseWriter, r *http.Re
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "no files in request"})
 		return
 	}
-	if errMsg := validateUploadSet(a.ExpectedFilenames, files); errMsg != "" {
+
+	submissionMu := s.submissionLocks.mutex(a.ID, claims.StudentID)
+	submissionMu.Lock()
+	defer submissionMu.Unlock()
+	latest, err := s.store.LatestSubSubmission(a.ID, claims.StudentID)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to load submission"})
+		return
+	}
+	var prevFiles []SubFile
+	if latest != nil {
+		prevFiles, err = s.store.ListSubFiles(latest.ID)
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to load submission"})
+			return
+		}
+	}
+	if errMsg := validateUploadSet(a.ExpectedFilenames, files, prevFiles); errMsg != "" {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": errMsg})
+		return
+	}
+
+	slots := parseExpectedSlots(a.ExpectedFilenames)
+	uploadedBySlot := map[string]uploadedFile{}
+	for _, f := range files {
+		for i := range slots {
+			if _, ok := slots[i].match(f.name); ok {
+				uploadedBySlot[strings.ToLower(slots[i].key())] = f
+				break
+			}
+		}
+	}
+	prevByName := map[string]SubFile{}
+	for _, f := range prevFiles {
+		prevByName[strings.ToLower(f.Filename)] = f
+	}
+	prevDir := ""
+	if latest != nil {
+		prevDir = submissionDir(s.config.SubmissionsDir, a.ID, claims.StudentID, latest.Attempt)
+	}
+	type mergedUpload struct {
+		name       string
+		data       []byte
+		sourcePath string
+	}
+	subFiles := []SubFile{}
+	merged := []mergedUpload{}
+	var mergedTotal int64
+	for _, slot := range slots {
+		if uploaded, ok := uploadedBySlot[strings.ToLower(slot.key())]; ok {
+			size := int64(len(uploaded.data))
+			subFiles = append(subFiles, SubFile{Filename: uploaded.name, ByteSize: size})
+			merged = append(merged, mergedUpload{name: uploaded.name, data: uploaded.data})
+			mergedTotal += size
+			continue
+		}
+		for _, alt := range slot.names {
+			if prev, ok := prevByName[strings.ToLower(alt)]; ok {
+				if prev.ByteSize > a.MaxFileBytes {
+					writeJSON(w, http.StatusBadRequest, map[string]string{"error": fmt.Sprintf("file %s exceeds %d bytes", prev.Filename, a.MaxFileBytes)})
+					return
+				}
+				subFiles = append(subFiles, SubFile{Filename: prev.Filename, ByteSize: prev.ByteSize})
+				merged = append(merged, mergedUpload{name: prev.Filename, sourcePath: filepath.Join(prevDir, prev.Filename)})
+				mergedTotal += prev.ByteSize
+				break
+			}
+		}
+	}
+	if mergedTotal > a.MaxTotalBytes {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": fmt.Sprintf("files exceed the total limit of %d bytes", a.MaxTotalBytes)})
 		return
 	}
 
@@ -1885,10 +1954,6 @@ func (s *Server) handleStudentSubmissionUpload(w http.ResponseWriter, r *http.Re
 		IsLate:       late,
 		CapPercent:   capPercent,
 	}
-	subFiles := []SubFile{}
-	for _, f := range files {
-		subFiles = append(subFiles, SubFile{Filename: f.name, ByteSize: int64(len(f.data))})
-	}
 	if _, err := s.store.CreateSubSubmission(sub, subFiles); err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to save submission"})
 		return
@@ -1900,8 +1965,14 @@ func (s *Server) handleStudentSubmissionUpload(w http.ResponseWriter, r *http.Re
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to store files"})
 		return
 	}
-	for _, f := range files {
-		if err := storeUpload(dir, f.name, bytes.NewReader(f.data)); err != nil {
+	for _, f := range merged {
+		var err error
+		if f.sourcePath != "" {
+			err = copyFile(f.sourcePath, filepath.Join(dir, f.name))
+		} else {
+			err = storeUpload(dir, f.name, bytes.NewReader(f.data))
+		}
+		if err != nil {
 			_ = s.store.DeleteSubSubmission(sub.ID)
 			_ = os.RemoveAll(dir)
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to store files"})
@@ -2112,7 +2183,7 @@ func (s *Server) handleSlotUpload(w http.ResponseWriter, r *http.Request, a *Sub
 }
 
 // handleStudentSubmissionSubmit finalizes the staged draft into a new
-// submission attempt. The draft must hold the complete expected file set.
+// submission attempt, carrying unstaged files over from the previous attempt.
 func (s *Server) handleStudentSubmissionSubmit(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
@@ -2137,13 +2208,15 @@ func (s *Server) handleStudentSubmissionSubmit(w http.ResponseWriter, r *http.Re
 	}
 	confirmLate := r.URL.Query().Get("confirmLate") == "true"
 
+	submissionMu := s.submissionLocks.mutex(a.ID, claims.StudentID)
+	submissionMu.Lock()
+	defer submissionMu.Unlock()
 	draft := draftDir(s.config.SubmissionsDir, a.ID, claims.StudentID)
 	files, missing := draftState(draft, a.ExpectedFilenames)
 	if len(files) == 0 {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "no staged files — upload at least one file first"})
 		return
 	}
-
 	// Files not staged now may come from the previous submission: at least one
 	// new staged file plus a previously submitted remainder is enough.
 	latest, err := s.store.LatestSubSubmission(a.ID, claims.StudentID)
@@ -2220,6 +2293,10 @@ func (s *Server) handleStudentSubmissionSubmit(w http.ResponseWriter, r *http.Re
 		}
 		for _, alt := range slot.names {
 			if prev, ok := prevByName[strings.ToLower(alt)]; ok {
+				if prev.ByteSize > a.MaxFileBytes {
+					writeJSON(w, http.StatusBadRequest, map[string]string{"error": fmt.Sprintf("file %s exceeds %d bytes", prev.Filename, a.MaxFileBytes)})
+					return
+				}
 				name := prev.Filename
 				subFiles = append(subFiles, SubFile{Filename: name, ByteSize: prev.ByteSize})
 				merged = append(merged, mergedFile{name: name, fromDisk: prevDir})
@@ -2295,9 +2372,9 @@ func (s *Server) handleStudentSubmissionSubmit(w http.ResponseWriter, r *http.Re
 	writeJSON(w, http.StatusOK, map[string]any{"submission": subJSON})
 }
 
-// validateUploadSet requires exactly one file per expected slot, matching any
-// of the slot's alternatives exactly (case-sensitive).
-func validateUploadSet(expected []string, files []uploadedFile) string {
+// validateUploadSet requires one uploaded or previous file per expected slot.
+// Uploaded filenames must match one of the slot's alternatives exactly.
+func validateUploadSet(expected []string, files []uploadedFile, previous []SubFile) string {
 	slots := parseExpectedSlots(expected)
 	matched := make([]bool, len(slots))
 	for _, f := range files {
@@ -2327,7 +2404,17 @@ func validateUploadSet(expected []string, files []uploadedFile) string {
 	}
 	missing := []string{}
 	for i, slot := range slots {
-		if !matched[i] {
+		if matched[i] {
+			continue
+		}
+		covered := false
+		for _, prev := range previous {
+			if _, ok := slot.match(prev.Filename); ok {
+				covered = true
+				break
+			}
+		}
+		if !covered {
 			missing = append(missing, slot.display)
 		}
 	}
