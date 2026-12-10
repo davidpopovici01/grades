@@ -1855,8 +1855,9 @@ func (s *Server) handleStudentSubmissionUpload(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	s.submissionMu.Lock()
-	defer s.submissionMu.Unlock()
+	submissionMu := s.submissionLocks.mutex(a.ID, claims.StudentID)
+	submissionMu.Lock()
+	defer submissionMu.Unlock()
 	latest, err := s.store.LatestSubSubmission(a.ID, claims.StudentID)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to load submission"})
@@ -2207,8 +2208,9 @@ func (s *Server) handleStudentSubmissionSubmit(w http.ResponseWriter, r *http.Re
 	}
 	confirmLate := r.URL.Query().Get("confirmLate") == "true"
 
-	s.submissionMu.Lock()
-	defer s.submissionMu.Unlock()
+	submissionMu := s.submissionLocks.mutex(a.ID, claims.StudentID)
+	submissionMu.Lock()
+	defer submissionMu.Unlock()
 	draft := draftDir(s.config.SubmissionsDir, a.ID, claims.StudentID)
 	files, missing := draftState(draft, a.ExpectedFilenames)
 	if len(files) == 0 {

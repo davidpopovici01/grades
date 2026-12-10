@@ -80,6 +80,20 @@ func TestStoreMigratesOlderDatabases(t *testing.T) {
 	}
 }
 
+func TestSubmissionLockTrackerScopesLocks(t *testing.T) {
+	locks := newSubmissionLockTracker()
+	first := locks.mutex(1, 1)
+	if first != locks.mutex(1, 1) {
+		t.Fatal("same student and assignment should share a lock")
+	}
+	if first == locks.mutex(1, 2) {
+		t.Fatal("different students should not share a lock")
+	}
+	if first == locks.mutex(2, 1) {
+		t.Fatal("different assignments should not share a lock")
+	}
+}
+
 func TestPortalServerLoginAndGrades(t *testing.T) {
 	// Create temporary directories.
 	tmpDir := t.TempDir()
