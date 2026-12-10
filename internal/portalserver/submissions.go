@@ -1855,6 +1855,8 @@ func (s *Server) handleStudentSubmissionUpload(w http.ResponseWriter, r *http.Re
 		return
 	}
 
+	s.submissionMu.Lock()
+	defer s.submissionMu.Unlock()
 	latest, err := s.store.LatestSubSubmission(a.ID, claims.StudentID)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to load submission"})
@@ -1876,8 +1878,12 @@ func (s *Server) handleStudentSubmissionUpload(w http.ResponseWriter, r *http.Re
 	slots := parseExpectedSlots(a.ExpectedFilenames)
 	uploadedBySlot := map[string]uploadedFile{}
 	for _, f := range files {
-		slot := findSlot(slots, f.name)
-		uploadedBySlot[strings.ToLower(slot.key())] = f
+		for i := range slots {
+			if _, ok := slots[i].match(f.name); ok {
+				uploadedBySlot[strings.ToLower(slots[i].key())] = f
+				break
+			}
+		}
 	}
 	prevByName := map[string]SubFile{}
 	for _, f := range prevFiles {
@@ -2201,13 +2207,14 @@ func (s *Server) handleStudentSubmissionSubmit(w http.ResponseWriter, r *http.Re
 	}
 	confirmLate := r.URL.Query().Get("confirmLate") == "true"
 
+	s.submissionMu.Lock()
+	defer s.submissionMu.Unlock()
 	draft := draftDir(s.config.SubmissionsDir, a.ID, claims.StudentID)
 	files, missing := draftState(draft, a.ExpectedFilenames)
 	if len(files) == 0 {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "no staged files — upload at least one file first"})
 		return
 	}
-
 	// Files not staged now may come from the previous submission: at least one
 	// new staged file plus a previously submitted remainder is enough.
 	latest, err := s.store.LatestSubSubmission(a.ID, claims.StudentID)

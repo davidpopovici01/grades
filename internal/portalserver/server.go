@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -33,11 +34,12 @@ type Config struct {
 
 // Server is the student portal HTTP server, backed by a SQLite store.
 type Server struct {
-	config    Config
-	jwt       *JWTHelper
-	store     *Store
-	grader    *Grader
-	cooldowns *cooldownTracker
+	config       Config
+	jwt          *JWTHelper
+	store        *Store
+	grader       *Grader
+	cooldowns    *cooldownTracker
+	submissionMu sync.Mutex
 	// demoEnabled reports whether the read-only demo account was seeded.
 	demoEnabled bool
 	// plagViewerDir holds the report viewer extracted from the JPlag jar;

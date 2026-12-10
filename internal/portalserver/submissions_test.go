@@ -587,6 +587,70 @@ func TestSubmissionUploadReplacementMergesPreviousFiles(t *testing.T) {
 	assertAttemptDirFiles(t, submissionDir(server.config.SubmissionsDir, assignmentID, 1, 1), initial)
 }
 
+func TestSubmissionUploadAlternativeExtensions(t *testing.T) {
+	server, handler, cookies := newSubmissionsTestServer(t)
+	assignmentID := createTestAssignment(t, handler, map[string]any{
+		"language": "files", "expectedFilenames": "report.docx/pdf\nnotes.txt",
+	})
+	initial := map[string]string{"report.pdf": "pdf-v1", "notes.txt": "notes-v1"}
+	if rec := uploadSubmission(t, handler, cookies, assignmentID, initial, nil); rec.Code != http.StatusOK {
+		t.Fatalf("alternative initial upload: %d %s", rec.Code, rec.Body.String())
+	}
+	assertLatestAttemptFiles(t, server, assignmentID, 1, initial)
+
+	if rec := uploadSubmission(t, handler, cookies, assignmentID, map[string]string{"notes.txt": "notes-v2"}, nil); rec.Code != http.StatusOK {
+		t.Fatalf("carry alternative forward: %d %s", rec.Code, rec.Body.String())
+	}
+	second := map[string]string{"report.pdf": "pdf-v1", "notes.txt": "notes-v2"}
+	assertLatestAttemptFiles(t, server, assignmentID, 2, second)
+
+	if rec := uploadSubmission(t, handler, cookies, assignmentID, map[string]string{"report.docx": "docx-v3"}, nil); rec.Code != http.StatusOK {
+		t.Fatalf("replace alternative: %d %s", rec.Code, rec.Body.String())
+	}
+	third := map[string]string{"report.docx": "docx-v3", "notes.txt": "notes-v2"}
+	assertLatestAttemptFiles(t, server, assignmentID, 3, third)
+	assertAttemptDirFiles(t, submissionDir(server.config.SubmissionsDir, assignmentID, 1, 1), initial)
+}
+
+func TestConcurrentSubmissionUploadsCarryCompleteFiles(t *testing.T) {
+	server, handler, cookies := newSubmissionsTestServer(t)
+	assignmentID := createTestAssignment(t, handler, map[string]any{
+		"expectedFilenames": "main.py\nreflection.md", "maxFileBytes": 16 << 20, "maxTotalBytes": 32 << 20,
+	})
+	reflection := strings.Repeat("r", 8<<20)
+	if rec := uploadSubmission(t, handler, cookies, assignmentID, map[string]string{
+		"main.py": "print(0)", "reflection.md": reflection,
+	}, nil); rec.Code != http.StatusOK {
+		t.Fatalf("first upload: %d %s", rec.Code, rec.Body.String())
+	}
+
+	const replacements = 6
+	results := make(chan *httptest.ResponseRecorder, replacements)
+	for i := 0; i < replacements; i++ {
+		go func() {
+			results <- uploadSubmission(t, handler, cookies, assignmentID, map[string]string{
+				"main.py": fmt.Sprintf("print(%d)", i),
+			}, nil)
+		}()
+	}
+	for i := 0; i < replacements; i++ {
+		if rec := <-results; rec.Code != http.StatusOK {
+			t.Fatalf("concurrent replacement: %d %s", rec.Code, rec.Body.String())
+		}
+	}
+	latest, err := server.store.LatestSubSubmission(assignmentID, 1)
+	if err != nil || latest == nil || latest.Attempt != replacements+1 {
+		t.Fatalf("latest after concurrent replacements: %+v, %v", latest, err)
+	}
+	for attempt := 1; attempt <= replacements+1; attempt++ {
+		path := filepath.Join(submissionDir(server.config.SubmissionsDir, assignmentID, 1, attempt), "reflection.md")
+		data, err := os.ReadFile(path)
+		if err != nil || string(data) != reflection {
+			t.Fatalf("attempt %d reflection: %v, %d bytes", attempt, err, len(data))
+		}
+	}
+}
+
 func TestSubmissionUploadMergedTotalLimit(t *testing.T) {
 	server, handler, cookies := newSubmissionsTestServer(t)
 	assignmentID := createTestAssignment(t, handler, map[string]any{
