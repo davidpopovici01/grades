@@ -2,6 +2,7 @@ package portalserver
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -58,16 +59,18 @@ func removeDiscussionFiles(db dbtx, root string, names []string) error {
 	if root == "" {
 		return nil
 	}
+	cleanupErrors := []error{}
 	for _, name := range names {
 		if filepath.Base(name) != name || name == "" {
 			continue
 		}
 		if err := os.Remove(filepath.Join(root, name)); err != nil && !os.IsNotExist(err) {
-			return err
+			cleanupErrors = append(cleanupErrors, fmt.Errorf("remove discussion image %s: %w", name, err))
+			continue
 		}
 		if _, err := db.Exec(`DELETE FROM discussion_pending_unlinks WHERE stored_name = ?`, name); err != nil {
-			return err
+			cleanupErrors = append(cleanupErrors, fmt.Errorf("clear pending image cleanup %s: %w", name, err))
 		}
 	}
-	return nil
+	return errors.Join(cleanupErrors...)
 }

@@ -366,9 +366,21 @@ func TestDiscussionModerationRestrictionsAndPagination(t *testing.T) {
 		t.Fatal(err)
 	}
 	demo := studentCookies(t, server, demoStudentID, demoUsername)
-	rec = discussionStudentRequest(t, handler, demo, http.MethodPost, fmt.Sprintf("/api/discussions/%d/follow", threadID), nil)
+	rec = adminRequest(t, handler, http.MethodPost, "/api/admin/discussions", map[string]any{
+		"courseYearId": demoCourseYearID, "termId": demoTermID, "kind": "question", "title": "Demo discussion", "body": "Read but do not mutate",
+	})
+	if rec.Code != http.StatusCreated {
+		t.Fatal(rec.Body.String())
+	}
+	demoThread := decodeDiscussionObject(t, rec, "thread")
+	demoThreadID := int64(demoThread["id"].(float64))
+	rec = discussionStudentRequest(t, handler, demo, http.MethodGet, fmt.Sprintf("/api/discussions/%d", demoThreadID), nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("demo could not read its own course thread: %d %s", rec.Code, rec.Body.String())
+	}
+	rec = discussionStudentRequest(t, handler, demo, http.MethodPost, fmt.Sprintf("/api/discussions/%d/follow", demoThreadID), nil)
 	if rec.Code != http.StatusForbidden {
-		t.Fatalf("demo mutated discussion state: %d %s", rec.Code, rec.Body.String())
+		t.Fatalf("demo mutated discussion state despite enrollment: %d %s", rec.Code, rec.Body.String())
 	}
 	server.demoEnabled = false
 
@@ -861,13 +873,27 @@ func TestDiscussionEditPrivacyApprovalAndStaleWrites(t *testing.T) {
 	if !strings.Contains(rec.Body.String(), `"pending":true`) {
 		t.Fatalf("moving to a moderated category did not require approval: %s", rec.Body.String())
 	}
-	rec = discussionStudentRequest(t, handler, john, http.MethodPatch, fmt.Sprintf("/api/discussions/%d", threadID), map[string]any{"categoryId": nil})
+	rec = adminRequest(t, handler, http.MethodPatch, fmt.Sprintf("/api/admin/discussions/%d", threadID), map[string]any{"pending": false})
+	if rec.Code != http.StatusOK {
+		t.Fatal(rec.Body.String())
+	}
+	rec = discussionStudentRequest(t, handler, john, http.MethodPatch, fmt.Sprintf("/api/discussions/%d", threadID), map[string]any{
+		"categoryId": categoryID, "title": "Approved title edit",
+	})
 	if rec.Code != http.StatusOK {
 		t.Fatal(rec.Body.String())
 	}
 	rec = adminRequest(t, handler, http.MethodGet, fmt.Sprintf("/api/admin/discussions/%d", threadID), nil)
-	if !strings.Contains(rec.Body.String(), `"categoryId":null`) || !strings.Contains(rec.Body.String(), `"pending":true`) {
-		t.Fatalf("clearing a category lost state or removed approval: %s", rec.Body.String())
+	if !strings.Contains(rec.Body.String(), `"pending":false`) {
+		t.Fatalf("same-category title edit re-triggered approval: %s", rec.Body.String())
+	}
+	rec = discussionStudentRequest(t, handler, john, http.MethodPatch, fmt.Sprintf("/api/discussions/%d", threadID), map[string]any{"CategoryID": nil})
+	if rec.Code != http.StatusOK {
+		t.Fatal(rec.Body.String())
+	}
+	rec = adminRequest(t, handler, http.MethodGet, fmt.Sprintf("/api/admin/discussions/%d", threadID), nil)
+	if !strings.Contains(rec.Body.String(), `"categoryId":null`) || !strings.Contains(rec.Body.String(), `"pending":false`) {
+		t.Fatalf("case-insensitive category clearing lost state or changed approval: %s", rec.Body.String())
 	}
 
 	publicID := createDiscussionForTest(t, handler, john, map[string]any{"title": "Concurrent public edit"})
@@ -879,6 +905,37 @@ func TestDiscussionEditPrivacyApprovalAndStaleWrites(t *testing.T) {
 	staleEntry, err := server.store.DiscussionEntry(answerID)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if _, err := server.store.db.Exec(`UPDATE discussion_threads SET anonymous = 1, private = 1 WHERE id = ?`, publicID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := server.store.db.Exec(`UPDATE discussion_entries SET anonymous = 1 WHERE id = ?`, answerID); err != nil {
+		t.Fatal(err)
+	}
+	teacherThreadRequest := httptest.NewRequest(http.MethodPatch, fmt.Sprintf("/api/admin/discussions/%d", publicID), strings.NewReader(`{"title":"Teacher edit while privacy changes"}`))
+	teacherThreadResponse := httptest.NewRecorder()
+	server.updateDiscussionThread(teacherThreadResponse, teacherThreadRequest, &discussionActor{Teacher: true, Username: "teacher"}, staleThread)
+	if teacherThreadResponse.Code != http.StatusOK {
+		t.Fatalf("teacher thread update failed: %d %s", teacherThreadResponse.Code, teacherThreadResponse.Body.String())
+	}
+	teacherEntryRequest := httptest.NewRequest(http.MethodPatch, fmt.Sprintf("/api/admin/discussion-entries/%d", answerID), strings.NewReader(`{"body":"Teacher edit while anonymity changes"}`))
+	teacherEntryResponse := httptest.NewRecorder()
+	server.updateDiscussionEntry(teacherEntryResponse, teacherEntryRequest, &discussionActor{Teacher: true, Username: "teacher"}, staleThread, staleEntry)
+	if teacherEntryResponse.Code != http.StatusOK {
+		t.Fatalf("teacher entry update failed: %d %s", teacherEntryResponse.Code, teacherEntryResponse.Body.String())
+	}
+	var anonymous, private int
+	if err := server.store.db.QueryRow(`SELECT anonymous, private FROM discussion_threads WHERE id = ?`, publicID).Scan(&anonymous, &private); err != nil {
+		t.Fatal(err)
+	}
+	if anonymous != 1 || private != 1 {
+		t.Fatalf("teacher update wrote stale thread privacy: anonymous=%d private=%d", anonymous, private)
+	}
+	if err := server.store.db.QueryRow(`SELECT anonymous FROM discussion_entries WHERE id = ?`, answerID).Scan(&anonymous); err != nil {
+		t.Fatal(err)
+	}
+	if anonymous != 1 {
+		t.Fatal("teacher update wrote stale entry anonymity")
 	}
 	rec = adminRequest(t, handler, http.MethodPatch, fmt.Sprintf("/api/admin/discussions/%d", publicID), map[string]any{"hidden": true})
 	if rec.Code != http.StatusOK {
@@ -980,5 +1037,35 @@ func TestDiscussionServerSideFeedFilters(t *testing.T) {
 		t.Fatalf("aging page has %d threads, want 1: %v (%s)", len(page.Threads), err, rec.Body.String())
 	} else if int64(page.Threads[0]["id"].(float64)) != questionIDs[1] {
 		t.Fatalf("aging page returned thread %v, want %d", page.Threads[0]["id"], questionIDs[1])
+	}
+}
+
+func TestDiscussionAgingPreservesFractionalSeconds(t *testing.T) {
+	server, handler, john, _ := newDiscussionTestServer(t)
+	olderID := createDiscussionForTest(t, handler, john, map[string]any{"title": "Just old enough"})
+	youngerID := createDiscussionForTest(t, handler, john, map[string]any{"title": "Just too young"})
+	cutoff := time.Now().UTC().Add(-72 * time.Hour)
+	if _, err := server.store.db.Exec(`UPDATE discussion_threads SET created_at = ? WHERE id = ?`, cutoff.Add(-500*time.Millisecond).Format(time.RFC3339Nano), olderID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := server.store.db.Exec(`UPDATE discussion_threads SET created_at = ? WHERE id = ?`, cutoff.Add(500*time.Millisecond).Format(time.RFC3339Nano), youngerID); err != nil {
+		t.Fatal(err)
+	}
+	threads, _, err := server.store.ListDiscussionThreads(DiscussionFilter{CourseYearID: 1, TermID: 1, StudentPK: 1, Aging: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(threads) != 1 || threads[0].ID != olderID {
+		t.Fatalf("fractional-second aging filter returned %+v, want only thread %d", threads, olderID)
+	}
+}
+
+func TestDiscussionUpdatePresenceMatchesDecoder(t *testing.T) {
+	var update discussionThreadUpdate
+	if err := json.Unmarshal([]byte(`{"CategoryID":null,"ScheduledAt":null}`), &update); err != nil {
+		t.Fatal(err)
+	}
+	if !update.CategoryIDSet || !update.ScheduledAtSet || update.CategoryID != nil || update.ScheduledAt != nil {
+		t.Fatalf("case-insensitive nullable fields not tracked correctly: %+v", update)
 	}
 }

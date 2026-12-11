@@ -640,8 +640,14 @@ func (u *discussionThreadUpdate) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	*u = discussionThreadUpdate(decoded)
-	_, u.CategoryIDSet = fields["categoryId"]
-	_, u.ScheduledAtSet = fields["scheduledAt"]
+	for key := range fields {
+		if strings.EqualFold(key, "categoryId") {
+			u.CategoryIDSet = true
+		}
+		if strings.EqualFold(key, "scheduledAt") {
+			u.ScheduledAtSet = true
+		}
+	}
 	return nil
 }
 
@@ -656,6 +662,7 @@ func (s *Server) updateDiscussionThread(w http.ResponseWriter, r *http.Request, 
 	}
 	before, _ := json.Marshal(thread)
 	requiresApproval := false
+	categoryChanged := false
 	if req.Title != nil {
 		thread.Title = strings.TrimSpace(*req.Title)
 	}
@@ -667,6 +674,8 @@ func (s *Server) updateDiscussionThread(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	if req.CategoryIDSet {
+		categoryChanged = (thread.CategoryID == nil) != (req.CategoryID == nil) ||
+			(thread.CategoryID != nil && req.CategoryID != nil && *thread.CategoryID != *req.CategoryID)
 		if req.CategoryID == nil {
 			thread.CategoryID = nil
 		} else {
@@ -676,10 +685,6 @@ func (s *Server) updateDiscussionThread(w http.ResponseWriter, r *http.Request, 
 				return
 			}
 			thread.CategoryID = req.CategoryID
-			if !actor.Teacher && category.ApprovalRequired {
-				thread.Pending = true
-				requiresApproval = true
-			}
 		}
 	}
 	if !actor.Teacher && !thread.Teacher {
@@ -742,7 +747,6 @@ func (s *Server) updateDiscussionThread(w http.ResponseWriter, r *http.Request, 
 	}
 	now := discussionNow()
 	thread.EditedAt = &now
-	after, _ := json.Marshal(thread)
 	actorName := s.discussionAuthorName(actor, thread.CourseYearID, thread.TermID)
 	tx, err := s.store.db.Begin()
 	if err != nil {
@@ -750,12 +754,42 @@ func (s *Server) updateDiscussionThread(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	defer func() { _ = tx.Rollback() }()
+	var persistedAnonymous, persistedPrivate, persistedPending int
+	if err := tx.QueryRow(`SELECT anonymous, private, pending FROM discussion_threads WHERE id = ?`, thread.ID).
+		Scan(&persistedAnonymous, &persistedPrivate, &persistedPending); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to read current discussion"})
+		return
+	}
+	if actor.Teacher {
+		thread.Anonymous = persistedAnonymous != 0
+		thread.Private = persistedPrivate != 0
+	} else {
+		thread.Pending = persistedPending != 0
+	}
+	if req.CategoryIDSet && req.CategoryID != nil {
+		var active, approvalRequired int
+		err := tx.QueryRow(`SELECT active, approval_required FROM discussion_categories
+			WHERE id = ? AND course_year_id = ? AND term_id = ?`, *req.CategoryID, thread.CourseYearID, thread.TermID).
+			Scan(&active, &approvalRequired)
+		if err == sql.ErrNoRows || (!actor.Teacher && active == 0) {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid category"})
+			return
+		}
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to validate category"})
+			return
+		}
+		requiresApproval = !actor.Teacher && categoryChanged && approvalRequired != 0
+		if requiresApproval {
+			thread.Pending = true
+		}
+	}
 	var result sql.Result
 	if actor.Teacher {
-		result, err = tx.Exec(`UPDATE discussion_threads SET category_id = ?, title = ?, body = ?, anonymous = ?, private = ?,
+		result, err = tx.Exec(`UPDATE discussion_threads SET category_id = ?, title = ?, body = ?,
 			pending = ?, hidden = ?, pinned = ?, locked = ?, duplicate_of = ?, scheduled_at = ?, moderation_feedback = ?,
 			deleted_at = ?, edited_at = ?, last_activity_at = ? WHERE id = ?`, thread.CategoryID, thread.Title, thread.Body,
-			discussionBoolInt(thread.Anonymous), discussionBoolInt(thread.Private), discussionBoolInt(thread.Pending), discussionBoolInt(thread.Hidden), discussionBoolInt(thread.Pinned),
+			discussionBoolInt(thread.Pending), discussionBoolInt(thread.Hidden), discussionBoolInt(thread.Pinned),
 			discussionBoolInt(thread.Locked), thread.DuplicateOf, thread.ScheduledAt, thread.ModerationFeedback, thread.DeletedAt,
 			thread.EditedAt, now, thread.ID)
 	} else {
@@ -771,6 +805,7 @@ func (s *Server) updateDiscussionThread(w http.ResponseWriter, r *http.Request, 
 			return
 		}
 	}
+	after, _ := json.Marshal(thread)
 	if err == nil {
 		_, err = tx.Exec(`INSERT INTO discussion_revisions(thread_id, student_pk, actor_name, teacher, before_json, after_json, created_at)
 			VALUES (?, ?, ?, ?, ?, ?, ?)`, thread.ID, nullableDiscussionStudent(actor), actorName,

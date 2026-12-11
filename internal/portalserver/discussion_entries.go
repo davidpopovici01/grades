@@ -201,7 +201,6 @@ func (s *Server) updateDiscussionEntry(w http.ResponseWriter, r *http.Request, a
 	}
 	now := discussionNow()
 	entry.EditedAt = &now
-	after, _ := json.Marshal(entry)
 	actorName := s.discussionAuthorName(actor, thread.CourseYearID, thread.TermID)
 	tx, err := s.store.db.Begin()
 	if err != nil {
@@ -211,12 +210,18 @@ func (s *Server) updateDiscussionEntry(w http.ResponseWriter, r *http.Request, a
 	defer func() { _ = tx.Rollback() }()
 	var result sql.Result
 	if actor.Teacher {
+		var persistedAnonymous int
+		if err := tx.QueryRow(`SELECT anonymous FROM discussion_entries WHERE id = ?`, entry.ID).Scan(&persistedAnonymous); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to read current entry"})
+			return
+		}
+		entry.Anonymous = persistedAnonymous != 0
 		if req.Restore {
-			result, err = tx.Exec(`UPDATE discussion_entries SET body = ?, anonymous = ?, deleted_at = NULL, edited_at = ? WHERE id = ?`,
-				entry.Body, discussionBoolInt(entry.Anonymous), entry.EditedAt, entry.ID)
+			result, err = tx.Exec(`UPDATE discussion_entries SET body = ?, deleted_at = NULL, edited_at = ? WHERE id = ?`,
+				entry.Body, entry.EditedAt, entry.ID)
 		} else {
-			result, err = tx.Exec(`UPDATE discussion_entries SET body = ?, anonymous = ?, edited_at = ? WHERE id = ?`,
-				entry.Body, discussionBoolInt(entry.Anonymous), entry.EditedAt, entry.ID)
+			result, err = tx.Exec(`UPDATE discussion_entries SET body = ?, edited_at = ? WHERE id = ?`,
+				entry.Body, entry.EditedAt, entry.ID)
 		}
 	} else {
 		result, err = tx.Exec(`UPDATE discussion_entries SET body = ?, anonymous = ?, edited_at = ?
@@ -229,6 +234,7 @@ func (s *Server) updateDiscussionEntry(w http.ResponseWriter, r *http.Request, a
 			return
 		}
 	}
+	after, _ := json.Marshal(entry)
 	if err == nil {
 		_, err = tx.Exec(`INSERT INTO discussion_revisions(thread_id, entry_id, student_pk, actor_name, teacher, before_json, after_json, created_at)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, thread.ID, entry.ID, nullableDiscussionStudent(actor),

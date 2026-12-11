@@ -660,8 +660,8 @@ func (s *Store) ListDiscussionThreads(filter DiscussionFilter) ([]DiscussionThre
 		args = append(args, filter.Kind)
 	}
 	if filter.Aging {
-		conditions = append(conditions, "t.kind = 'question' AND t.accepted_entry_id IS NULL AND t.created_at <= ?")
-		args = append(args, time.Now().UTC().Add(-72*time.Hour).Format(time.RFC3339))
+		conditions = append(conditions, "t.kind = 'question' AND t.accepted_entry_id IS NULL AND julianday(t.created_at) <= julianday(?)")
+		args = append(args, time.Now().UTC().Add(-72*time.Hour).Format(time.RFC3339Nano))
 	}
 	if filter.Query != "" {
 		like := "%" + filter.Query + "%"
