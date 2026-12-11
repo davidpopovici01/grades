@@ -380,6 +380,11 @@ func (s *Server) handleDiscussionEndorse(w http.ResponseWriter, r *http.Request)
 	writeJSON(w, http.StatusOK, map[string]bool{"endorsed": req.Endorsed})
 }
 
+var discussionEmojiReactions = map[string]bool{
+	"👍": true, "❤️": true, "😂": true, "🎉": true,
+	"😮": true, "😢": true, "🙏": true, "🔥": true,
+}
+
 func (s *Server) handleDiscussionReaction(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost && r.Method != http.MethodDelete {
 		discussionMethodNotAllowed(w)
@@ -401,6 +406,7 @@ func (s *Server) handleDiscussionReaction(w http.ResponseWriter, r *http.Request
 	var thread *DiscussionThread
 	var entryID int64
 	kind := ""
+	emoji := ""
 	if strings.HasPrefix(r.URL.Path, "/api/discussion-entries/") {
 		entry, err := s.store.DiscussionEntry(id)
 		if err != nil || entry == nil {
@@ -415,8 +421,23 @@ func (s *Server) handleDiscussionReaction(w http.ResponseWriter, r *http.Request
 		entryID, kind = entry.ID, "helpful"
 	} else {
 		thread = s.visibleDiscussionThread(w, actor, id)
-		kind = "me_too"
-		if thread != nil && thread.Kind != discussionQuestion {
+		if r.ContentLength != 0 {
+			var req struct {
+				Emoji string `json:"emoji"`
+			}
+			if !decodeDiscussionJSON(w, r, &req) {
+				return
+			}
+			emoji = req.Emoji
+			if !discussionEmojiReactions[emoji] {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "unsupported emoji"})
+				return
+			}
+			kind = "emoji:" + emoji
+		} else {
+			kind = "me_too"
+		}
+		if thread != nil && kind == "me_too" && thread.Kind != discussionQuestion {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "me-too reactions are only available on questions"})
 			return
 		}
@@ -437,8 +458,15 @@ func (s *Server) handleDiscussionReaction(w http.ResponseWriter, r *http.Request
 		return
 	}
 	var count int
-	_ = s.store.db.QueryRow(`SELECT COUNT(*) FROM discussion_reactions WHERE thread_id = ? AND entry_id = ? AND kind = ?`, thread.ID, entryID, kind).Scan(&count)
-	writeJSON(w, http.StatusOK, map[string]any{"kind": kind, "count": count, "reacted": r.Method == http.MethodPost})
+	if err := s.store.db.QueryRow(`SELECT COUNT(*) FROM discussion_reactions WHERE thread_id = ? AND entry_id = ? AND kind = ?`, thread.ID, entryID, kind).Scan(&count); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to load reaction count"})
+		return
+	}
+	response := map[string]any{"kind": kind, "count": count, "reacted": r.Method == http.MethodPost}
+	if emoji != "" {
+		response["emoji"] = emoji
+	}
+	writeJSON(w, http.StatusOK, response)
 }
 
 func (s *Server) handleDiscussionThreadState(w http.ResponseWriter, r *http.Request) {

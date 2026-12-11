@@ -1069,3 +1069,118 @@ func TestDiscussionUpdatePresenceMatchesDecoder(t *testing.T) {
 		t.Fatalf("case-insensitive nullable fields not tracked correctly: %+v", update)
 	}
 }
+
+func TestDiscussionTeacherDisplayNameAndEmojiReactions(t *testing.T) {
+	server, handler, john, jane := newDiscussionTestServer(t)
+	server.config.TeacherName = "Mr Popovici"
+	if got := (&discussionActor{Teacher: true}).teacherName(); got != "Teacher" {
+		t.Fatalf("default teacher name = %q", got)
+	}
+	threadID := createAdminDiscussionForTest(t, handler, map[string]any{"title": "Teacher update", "kind": "statement"})
+	rec := adminRequest(t, handler, http.MethodGet, fmt.Sprintf("/api/admin/discussions/%d", threadID), nil)
+	adminThread := decodeDiscussionObject(t, rec, "thread")
+	adminAuthor := adminThread["author"].(map[string]any)
+	if adminAuthor["name"] != "Mr Popovici" || adminAuthor["role"] != "teacher" {
+		t.Fatalf("teacher author = %+v", adminAuthor)
+	}
+	rec = discussionStudentRequest(t, handler, john, http.MethodGet, fmt.Sprintf("/api/discussions/%d", threadID), nil)
+	studentThread := decodeDiscussionObject(t, rec, "thread")
+	studentAuthor := studentThread["author"].(map[string]any)
+	if studentAuthor["displayName"] != "Mr Popovici" || studentAuthor["role"] != "teacher" {
+		t.Fatalf("student teacher author = %+v", studentAuthor)
+	}
+	rec = adminRequest(t, handler, http.MethodPatch, fmt.Sprintf("/api/admin/discussions/%d", threadID), map[string]any{"title": "Teacher update edited"})
+	if rec.Code != http.StatusOK {
+		t.Fatal(rec.Body.String())
+	}
+	rec = adminRequest(t, handler, http.MethodGet, fmt.Sprintf("/api/admin/discussions/%d/revisions", threadID), nil)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Mr Popovici") {
+		t.Fatalf("configured name missing from revision history: %d %s", rec.Code, rec.Body.String())
+	}
+
+	for _, test := range []struct {
+		cookies []*http.Cookie
+		emoji   string
+	}{{john, "👍"}, {jane, "👍"}, {john, "❤️"}} {
+		rec = discussionStudentRequest(t, handler, test.cookies, http.MethodPost, fmt.Sprintf("/api/discussions/%d/reactions", threadID), map[string]any{"emoji": test.emoji})
+		if rec.Code != http.StatusOK {
+			t.Fatalf("react with %s: %d %s", test.emoji, rec.Code, rec.Body.String())
+		}
+	}
+	rec = discussionStudentRequest(t, handler, jane, http.MethodGet, fmt.Sprintf("/api/discussions/%d", threadID), nil)
+	studentThread = decodeDiscussionObject(t, rec, "thread")
+	reactions := studentThread["emojiReactions"].(map[string]any)
+	thumbsUp := reactions["👍"].(map[string]any)
+	if thumbsUp["count"].(float64) != 2 || thumbsUp["active"] != true {
+		t.Fatalf("thumbs-up aggregate = %+v", thumbsUp)
+	}
+	heart := reactions["❤️"].(map[string]any)
+	if heart["count"].(float64) != 1 || heart["active"] != false {
+		t.Fatalf("heart aggregate for Jane = %+v", heart)
+	}
+	for _, leaked := range []string{"studentId", "john.doe", "jane.doe", "John Doe", "Jane Doe"} {
+		if strings.Contains(rec.Body.String(), leaked) {
+			t.Fatalf("emoji response leaked %q: %s", leaked, rec.Body.String())
+		}
+	}
+	rec = discussionStudentRequest(t, handler, jane, http.MethodDelete, fmt.Sprintf("/api/discussions/%d/reactions", threadID), map[string]any{"emoji": "👍"})
+	if rec.Code != http.StatusOK {
+		t.Fatal(rec.Body.String())
+	}
+	rec = discussionStudentRequest(t, handler, john, http.MethodGet, fmt.Sprintf("/api/discussions/%d", threadID), nil)
+	studentThread = decodeDiscussionObject(t, rec, "thread")
+	reactions = studentThread["emojiReactions"].(map[string]any)
+	thumbsUp = reactions["👍"].(map[string]any)
+	if thumbsUp["count"].(float64) != 1 || thumbsUp["active"] != true {
+		t.Fatalf("toggled thumbs-up aggregate = %+v", thumbsUp)
+	}
+	rec = adminRequest(t, handler, http.MethodGet, fmt.Sprintf("/api/admin/discussions/%d", threadID), nil)
+	adminThread = decodeDiscussionObject(t, rec, "thread")
+	if adminThread["emojiReactions"].(map[string]any)["👍"].(map[string]any)["count"].(float64) != 1 {
+		t.Fatalf("teacher did not receive aggregate reactions: %s", rec.Body.String())
+	}
+
+	rec = discussionStudentRequest(t, handler, john, http.MethodPost, fmt.Sprintf("/api/discussions/%d/reactions", threadID), map[string]any{"emoji": "💩"})
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("unsupported emoji accepted: %d %s", rec.Code, rec.Body.String())
+	}
+	rec = discussionStudentRequest(t, handler, john, http.MethodPost, fmt.Sprintf("/api/discussions/%d/reactions", threadID), nil)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("statement accepted legacy me-too reaction: %d %s", rec.Code, rec.Body.String())
+	}
+	questionID := createDiscussionForTest(t, handler, john, map[string]any{"title": "Legacy reaction"})
+	rec = discussionStudentRequest(t, handler, jane, http.MethodPost, fmt.Sprintf("/api/discussions/%d/reactions", questionID), nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("legacy me-too reaction failed: %d %s", rec.Code, rec.Body.String())
+	}
+
+	privateID := createDiscussionForTest(t, handler, john, map[string]any{"title": "Private emoji", "private": true})
+	rec = discussionStudentRequest(t, handler, jane, http.MethodPost, fmt.Sprintf("/api/discussions/%d/reactions", privateID), map[string]any{"emoji": "👍"})
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("classmate reacted to private thread: %d %s", rec.Code, rec.Body.String())
+	}
+	outsider := discussionOutsiderCookies(t, server)
+	rec = discussionStudentRequest(t, handler, outsider, http.MethodPost, fmt.Sprintf("/api/discussions/%d/reactions", threadID), map[string]any{"emoji": "👍"})
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("outsider reacted to discussion: %d %s", rec.Code, rec.Body.String())
+	}
+
+	server.demoEnabled = true
+	if err := server.store.SeedDemo("test-demo-password"); err != nil {
+		t.Fatal(err)
+	}
+	rec = adminRequest(t, handler, http.MethodPost, "/api/admin/discussions", map[string]any{
+		"courseYearId": demoCourseYearID, "termId": demoTermID, "kind": "question", "title": "Demo reactions", "body": "Read only",
+	})
+	demoThread := decodeDiscussionObject(t, rec, "thread")
+	demoThreadID := int64(demoThread["id"].(float64))
+	demo := studentCookies(t, server, demoStudentID, demoUsername)
+	rec = discussionStudentRequest(t, handler, demo, http.MethodGet, fmt.Sprintf("/api/discussions/%d", demoThreadID), nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("demo could not read thread: %d %s", rec.Code, rec.Body.String())
+	}
+	rec = discussionStudentRequest(t, handler, demo, http.MethodPost, fmt.Sprintf("/api/discussions/%d/reactions", demoThreadID), map[string]any{"emoji": "🎉"})
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("demo reacted to discussion: %d %s", rec.Code, rec.Body.String())
+	}
+}

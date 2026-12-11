@@ -96,6 +96,7 @@ ssh user@server "sudo systemctl enable --now portal"
 | `PORTAL_DB_PATH` | `/opt/portal/grades-portal.db` | SQLite store (created by the server) |
 | `PORTAL_JWT_SECRET_FILE` | `/opt/portal/.jwt-secret` | signs student session cookies |
 | `PORTAL_TEACHER_TOKEN_FILE` | `/opt/portal/.teacher-token` | admin bearer token |
+| `PORTAL_TEACHER_NAME` | `Mr Popovici` | teacher display name in discussions; `Teacher` if unset |
 | `PORTAL_COOKIE_SECURE` | `true` | HTTPS-only cookies |
 | `PORTAL_COOKIE_DOMAIN` | `mrpopovici.com` | shares the session cookie with sibling subdomains (e.g. materials.*); empty = host-only |
 | `PORTAL_RATE_LIMIT` | `300` | requests per minute per IP (`0` disables) |

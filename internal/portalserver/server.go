@@ -33,6 +33,7 @@ type Config struct {
 	DiscussionMaxImages     int
 	JPlagJar                string
 	DemoPassword            string
+	TeacherName             string
 }
 
 type submissionLockKey struct {
@@ -101,6 +102,9 @@ func NewServer(cfg Config) (*Server, error) {
 	}
 	if cfg.DiscussionMaxImages <= 0 {
 		cfg.DiscussionMaxImages = 8
+	}
+	if strings.TrimSpace(cfg.TeacherName) == "" {
+		cfg.TeacherName = "Teacher"
 	}
 	if cfg.JPlagJar == "" {
 		cfg.JPlagJar = "/opt/portal/lib/jplag.jar"

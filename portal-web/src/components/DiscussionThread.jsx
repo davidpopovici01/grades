@@ -27,6 +27,7 @@ import { DiscussionEntryForm } from './DiscussionEntryForm';
 import { DiscussionModeration } from './DiscussionModeration';
 import { DiscussionPoll } from './DiscussionPoll';
 import { DiscussionRevisions } from './DiscussionRevisions';
+import { DiscussionReactions } from './DiscussionReactions';
 import { DiscussionBadge, DiscussionError, DiscussionLoading, discussionButtonClass } from './DiscussionUI';
 import { MarkdownContent } from './MarkdownContent';
 
@@ -152,6 +153,7 @@ export function DiscussionThread({ course, threadId, admin, readOnly, categories
           {!admin && !readOnly && thread.type === 'question' && <button type="button" onClick={() => run(setDiscussionReaction(thread.id, 'meToo', !meToo.active))} aria-pressed={meToo.active} className={`${discussionButtonClass} ${meToo.active ? 'border-blue-300 bg-blue-50 text-blue-700' : ''}`}>I have this question too{meToo.count > 0 ? ` · ${meToo.count}` : ''}</button>}
           {!admin && !readOnly && <button type="button" onClick={() => run(setDiscussionFollow(thread.id, !thread.following), thread.following ? 'You will no longer follow this thread.' : 'You are following this thread.')} aria-pressed={thread.following} className={discussionButtonClass}>{thread.following ? 'Following' : 'Follow'}</button>}
           {!admin && !readOnly && <button type="button" onClick={() => run(setDiscussionBookmark(thread.id, !thread.bookmarked), thread.bookmarked ? 'Bookmark removed.' : 'Bookmarked for later.')} aria-pressed={thread.bookmarked} className={discussionButtonClass}>{thread.bookmarked ? 'Bookmarked' : 'Bookmark'}</button>}
+          <DiscussionReactions thread={thread} admin={admin} readOnly={readOnly} onReaction={(emoji, active) => run(setDiscussionReaction(thread.id, emoji, active)).catch(() => {})} />
           {(thread.canEdit || thread.mine || admin) && !thread.deleted && <button type="button" onClick={() => onEdit(thread)} className={discussionButtonClass}>Edit post</button>}
           {!admin && (thread.canDelete || thread.mine) && !thread.deleted && <button type="button" onClick={() => window.confirm('Delete this post? You may not be able to undo this.') && run(deleteDiscussion(thread.id), 'Post deleted.').catch(() => {})} className={`${discussionButtonClass} text-red-700`}>Delete</button>}
         </div>

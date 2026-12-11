@@ -19,9 +19,10 @@ const (
 )
 
 type discussionActor struct {
-	Teacher   bool
-	StudentPK int
-	Username  string
+	Teacher     bool
+	StudentPK   int
+	Username    string
+	DisplayName string
 }
 
 type discussionThreadRequest struct {
@@ -62,7 +63,7 @@ func decodeDiscussionJSON(w http.ResponseWriter, r *http.Request, target any) bo
 
 func (s *Server) discussionActor(w http.ResponseWriter, r *http.Request, mutation bool) *discussionActor {
 	if strings.HasPrefix(r.URL.Path, "/api/admin/") {
-		return &discussionActor{Teacher: true, Username: "teacher"}
+		return &discussionActor{Teacher: true, Username: "teacher", DisplayName: s.config.TeacherName}
 	}
 	claims, err := s.readToken(r)
 	if err != nil {
@@ -73,7 +74,7 @@ func (s *Server) discussionActor(w http.ResponseWriter, r *http.Request, mutatio
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "demo account is read-only"})
 		return nil
 	}
-	return &discussionActor{StudentPK: claims.StudentID, Username: claims.Username}
+	return &discussionActor{StudentPK: claims.StudentID, Username: claims.Username, DisplayName: s.config.TeacherName}
 }
 
 func (s *Server) discussionCourse(w http.ResponseWriter, actor *discussionActor, courseYearID, termID int) *CourseInfo {
@@ -142,9 +143,16 @@ func (s *Server) visibleDiscussionThread(w http.ResponseWriter, actor *discussio
 	return thread
 }
 
+func (actor *discussionActor) teacherName() string {
+	if strings.TrimSpace(actor.DisplayName) != "" {
+		return actor.DisplayName
+	}
+	return "Teacher"
+}
+
 func (s *Server) discussionAuthorName(actor *discussionActor, courseYearID, termID int) string {
 	if actor.Teacher {
-		return "Teacher"
+		return actor.teacherName()
 	}
 	students, err := s.store.ListStudentsForCourse(courseYearID, termID)
 	if err == nil {
@@ -181,7 +189,7 @@ func discussionOwnershipJSON(actor *discussionActor, teacher bool, studentPK int
 		}
 		if teacher {
 			out["role"] = "teacher"
-			out["name"] = "Teacher"
+			out["name"] = actor.teacherName()
 			out["anonymous"] = false
 		} else {
 			out["studentId"] = studentPK
@@ -189,7 +197,7 @@ func discussionOwnershipJSON(actor *discussionActor, teacher bool, studentPK int
 		return out
 	}
 	if teacher {
-		return map[string]any{"role": "teacher", "displayName": "Teacher", "anonymous": false, "isOwn": false}
+		return map[string]any{"role": "teacher", "displayName": actor.teacherName(), "anonymous": false, "isOwn": false}
 	}
 	own := studentPK == actor.StudentPK
 	if anonymous {
