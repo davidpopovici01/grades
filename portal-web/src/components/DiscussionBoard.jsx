@@ -116,9 +116,6 @@ export function DiscussionBoard({ course, admin = false, readOnly = false, accou
             <h1 className="text-2xl font-bold tracking-tight text-gray-900">Class Q&amp;A</h1>
             {feed.unreadCount > 0 && <span className="rounded-full bg-blue-100 px-2 py-0.5 text-xs font-semibold text-blue-700">{feed.unreadCount} unread</span>}
           </div>
-          <p className="mt-1 max-w-2xl text-sm leading-6 text-gray-600">
-            Ask questions, share ideas, and learn together. Anonymous posts hide your name from classmates, never from your teacher.
-          </p>
         </div>
         <div className="flex flex-wrap gap-2">
           {admin ? (
@@ -158,9 +155,7 @@ export function DiscussionBoard({ course, admin = false, readOnly = false, accou
             <DiscussionThread key={`${threadId}-${admin}`} course={course} threadId={threadId} admin={admin} readOnly={readOnly} categories={categories} refreshVersion={refreshVersion} onChanged={refresh} onEdit={(thread) => setComposer({ editing: thread })} />
           ) : (
             <div className="hidden rounded-xl border border-blue-100 bg-gradient-to-br from-white to-blue-50 p-6 shadow-sm lg:block">
-              <DiscussionEmpty title="Select a post to join the conversation" action={!readOnly && <button type="button" onClick={() => setComposer({})} className={discussionPrimaryButtonClass}>Ask a question</button>}>
-                Search the feed before posting—your question may already have an accepted answer. You can follow posts and bookmark them for later.
-              </DiscussionEmpty>
+              <DiscussionEmpty title="Select a post" action={!readOnly && <button type="button" onClick={() => setComposer({})} className={discussionPrimaryButtonClass}>Ask a question</button>} />
             </div>
           )}
         </section>

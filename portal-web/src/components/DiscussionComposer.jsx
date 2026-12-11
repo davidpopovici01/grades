@@ -147,7 +147,7 @@ export function DiscussionComposer({ course, admin, accountId, categories, editi
       return;
     }
     if (images.some((image) => !image.altText.trim())) {
-      setError('Describe every image with alt text so classmates using screen readers can understand it.');
+      setError('Add alt text to every image.');
       return;
     }
     if (form.type === 'poll') {
@@ -161,7 +161,7 @@ export function DiscussionComposer({ course, admin, accountId, categories, editi
         return;
       }
       if (form.poll.resultVisibility === 'after_close' && !form.poll.closesAt) {
-        setError('Choose a closing time so students know when poll results become visible.');
+        setError('After-close polls require a closing time.');
         return;
       }
     }
@@ -197,10 +197,7 @@ export function DiscussionComposer({ course, admin, accountId, categories, editi
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-gray-950/50 p-0 backdrop-blur-sm sm:items-center sm:p-6" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && !submitting && onClose()}>
       <section role="dialog" aria-modal="true" aria-labelledby="discussion-composer-title" className="flex max-h-[95vh] w-full max-w-4xl flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl">
         <header className="flex items-center justify-between border-b border-gray-200 px-5 py-4 sm:px-6">
-          <div>
-            <h2 id="discussion-composer-title" className="text-lg font-semibold text-gray-900">{editing ? 'Edit post' : 'Create a post'}</h2>
-            {!editing && <p className="text-xs text-gray-500">Your text draft is saved in this browser. Selected images are not.</p>}
-          </div>
+          <h2 id="discussion-composer-title" className="text-lg font-semibold text-gray-900">{editing ? 'Edit post' : 'Create a post'}</h2>
           <button type="button" onClick={onClose} disabled={submitting} className="rounded-lg p-2 text-xl leading-none text-gray-500 hover:bg-gray-100" aria-label="Close composer">×</button>
         </header>
 
@@ -231,7 +228,6 @@ export function DiscussionComposer({ course, admin, accountId, categories, editi
           {related.length > 0 && form.type === 'question' && (
             <aside className="mt-4 rounded-lg border border-blue-100 bg-blue-50 p-3" aria-label="Similar questions">
               <h3 className="text-sm font-semibold text-blue-900">Similar questions</h3>
-              <p className="text-xs text-blue-800">Check whether one of these already answers your question.</p>
               <ul className="mt-2 space-y-1">
                 {related.map((thread) => <li key={thread.id}><Link to={`${admin ? '/admin' : ''}/discussion/${thread.id}`} onClick={onClose} className="text-sm text-blue-800 underline underline-offset-2">{thread.title}</Link></li>)}
               </ul>
@@ -307,7 +303,7 @@ export function DiscussionComposer({ course, admin, accountId, categories, editi
               <legend className="px-1 text-sm font-semibold text-gray-800">Who can see your name?</legend>
               <label className="flex items-start gap-3 py-2 text-sm"><input type="radio" name="anonymous" checked={!form.anonymous} onChange={() => set('anonymous', false)} className="mt-1" /><span><span className="font-medium text-gray-800">Show my name</span><span className="block text-xs text-gray-500">Classmates and your teacher can see your name.</span></span></label>
               <label className="flex items-start gap-3 py-2 text-sm"><input type="radio" name="anonymous" checked={form.anonymous} onChange={() => set('anonymous', true)} className="mt-1" /><span><span className="font-medium text-gray-800">Anonymous to classmates</span><span className="block text-xs text-gray-500">Classmates see a pseudonym unique to this thread. Your teacher can always see your real name.</span></span></label>
-              <label className="mt-2 flex items-start gap-3 border-t border-gray-100 pt-3 text-sm"><input type="checkbox" checked={form.private} onChange={(event) => set('private', event.target.checked)} className="mt-1" /><span><span className="font-medium text-gray-800">Private to teacher</span><span className="block text-xs text-gray-500">Only you and your teacher can read this thread. This is separate from classmate anonymity.</span></span></label>
+              <label className="mt-2 flex items-start gap-3 border-t border-gray-100 pt-3 text-sm"><input type="checkbox" checked={form.private} onChange={(event) => set('private', event.target.checked)} className="mt-1" /><span><span className="font-medium text-gray-800">Private to teacher</span><span className="block text-xs text-gray-500">Only you and your teacher can read this thread.</span></span></label>
             </fieldset>
           )}
 

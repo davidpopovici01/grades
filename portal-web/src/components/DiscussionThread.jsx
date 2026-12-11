@@ -164,7 +164,6 @@ export function DiscussionThread({ course, threadId, admin, readOnly, categories
         {actionError && <DiscussionError error={actionError} />}
       </div>
 
-      {thread.acceptedAnswerId && <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">This question has an accepted answer. The asker or a teacher can reopen it if the answer no longer resolves the question.</p>}
 
       {canAnswer && (
         <section>
@@ -179,7 +178,7 @@ export function DiscussionThread({ course, threadId, admin, readOnly, categories
         <h2 id="answers-heading" className="mb-3 text-lg font-semibold text-gray-900">{sortedAnswers.length} {sortedAnswers.length === 1 ? 'answer' : 'answers'}</h2>
         <div className="space-y-4">
           {sortedAnswers.map((answer) => <DiscussionAnswer key={answer.id} answer={answer} thread={{ ...thread, permissions }} admin={admin} readOnly={readOnly || locked} onAccept={(answerId) => run(setDiscussionAcceptance(thread.id, answerId, admin), answerId ? 'Answer accepted.' : 'Question reopened.').catch(() => {})} onEndorse={(entry, endorsed) => run(endorseDiscussionEntry(entry.id, endorsed), endorsed ? 'Answer endorsed.' : 'Endorsement removed.').catch(() => {})} onReaction={(entry, reaction, active) => run(setDiscussionEntryReaction(entry.id, reaction, active)).catch(() => {})} onUpdate={updateEntry} onDelete={(entry) => window.confirm('Delete this answer?') && run(deleteDiscussionEntry(entry.id, admin), 'Answer deleted.').catch(() => {})} onRestore={(entry) => run(restoreDiscussionEntry(entry.id), 'Answer restored.').catch(() => {})} />)}
-          {sortedAnswers.length === 0 && <p className="rounded-xl border border-dashed border-gray-300 bg-white p-6 text-center text-sm text-gray-500">No answers yet. {canAnswer ? 'Share what you know or explain a possible approach.' : ''}</p>}
+          {sortedAnswers.length === 0 && <p className="rounded-xl border border-dashed border-gray-300 bg-white p-6 text-center text-sm text-gray-500">No answers yet.</p>}
         </div>
       </section>}
 
