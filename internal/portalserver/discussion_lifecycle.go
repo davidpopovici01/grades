@@ -54,7 +54,7 @@ func deleteDiscussionCourse(tx *sql.Tx, courseYearID, termID int) error {
 	return nil
 }
 
-func removeDiscussionFiles(root string, names []string) error {
+func removeDiscussionFiles(db dbtx, root string, names []string) error {
 	if root == "" {
 		return nil
 	}
@@ -63,6 +63,9 @@ func removeDiscussionFiles(root string, names []string) error {
 			continue
 		}
 		if err := os.Remove(filepath.Join(root, name)); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		if _, err := db.Exec(`DELETE FROM discussion_pending_unlinks WHERE stored_name = ?`, name); err != nil {
 			return err
 		}
 	}

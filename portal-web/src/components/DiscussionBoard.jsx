@@ -12,7 +12,7 @@ import { DiscussionCourseSettings } from './DiscussionCourseSettings';
 
 const INITIAL_FILTERS = { search: '', filter: 'all', type: '', categoryId: '', sort: 'activity', from: '', to: '' };
 
-export function DiscussionBoard({ course, admin = false, readOnly = false }) {
+export function DiscussionBoard({ course, admin = false, readOnly = false, accountId = 'account' }) {
   const { threadId } = useParams();
   const navigate = useNavigate();
   const [filters, setFilters] = useState(INITIAL_FILTERS);
@@ -20,6 +20,7 @@ export function DiscussionBoard({ course, admin = false, readOnly = false }) {
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const [composer, setComposer] = useState(null);
   const [cursor, setCursor] = useState('');
   const [cursorHistory, setCursorHistory] = useState([]);
@@ -30,9 +31,15 @@ export function DiscussionBoard({ course, admin = false, readOnly = false }) {
   const basePath = admin ? '/admin/discussion' : '/discussion';
   const courseIdentity = `${course.courseYearId}-${course.termId}`;
   const previousCourse = useRef(courseIdentity);
+  const feedRequest = useRef(0);
+  const categoryRequest = useRef(0);
   useEffect(() => {
     if (previousCourse.current !== courseIdentity) {
       previousCourse.current = courseIdentity;
+      setComposer(null);
+      setCursor('');
+      setCursorHistory([]);
+      setNotice('');
       if (threadId) navigate(basePath);
     }
   }, [courseIdentity, threadId, navigate, basePath]);
@@ -44,12 +51,13 @@ export function DiscussionBoard({ course, admin = false, readOnly = false }) {
 
   const loadFeed = useCallback(() => {
     if (!course) return Promise.resolve();
+    const request = ++feedRequest.current;
     setLoading(true);
     setError('');
     return getDiscussions(course, { ...filters, cursor, limit: 25 }, admin)
-      .then((data) => setFeed(data))
-      .catch((err) => setError(discussionError(err, 'Could not load discussions.')))
-      .finally(() => setLoading(false));
+      .then((data) => { if (request === feedRequest.current) setFeed(data); })
+      .catch((err) => { if (request === feedRequest.current) setError(discussionError(err, 'Could not load discussions.')); })
+      .finally(() => { if (request === feedRequest.current) setLoading(false); });
   }, [course, filters, cursor, admin]);
 
   useEffect(() => {
@@ -59,9 +67,10 @@ export function DiscussionBoard({ course, admin = false, readOnly = false }) {
 
   useEffect(() => {
     if (!course) return;
+    const request = ++categoryRequest.current;
     getDiscussionCategories(course, admin)
-      .then(setCategories)
-      .catch((err) => setError(discussionError(err)));
+      .then((data) => { if (request === categoryRequest.current) setCategories(data); })
+      .catch((err) => { if (request === categoryRequest.current) setError(discussionError(err)); });
   }, [course, admin, refreshVersion]);
 
   const refresh = () => {
@@ -78,7 +87,7 @@ export function DiscussionBoard({ course, admin = false, readOnly = false }) {
       try {
         await uploadDiscussionAttachments({ threadId: id }, images, admin);
       } catch (err) {
-        setError(`The post was saved, but its images were not uploaded: ${discussionError(err)} Edit the post to try again.`);
+        setNotice(`The post was saved, but its images were not uploaded: ${discussionError(err)} Edit the post to try again.`);
       }
     }
     setComposer(null);
@@ -127,6 +136,7 @@ export function DiscussionBoard({ course, admin = false, readOnly = false }) {
       </header>
 
       {error && <DiscussionError error={error} onRetry={refresh} />}
+      {notice && <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800" role="status">{notice}</p>}
       {showStats && !admin && <DiscussionStats course={course} onClose={() => setShowStats(false)} />}
       {showSettings && admin && <DiscussionCourseSettings course={course} categories={categories} onClose={() => setShowSettings(false)} onChanged={refresh} />}
 
@@ -145,7 +155,7 @@ export function DiscussionBoard({ course, admin = false, readOnly = false }) {
 
         <section className="min-w-0" aria-label={threadId ? 'Selected discussion' : 'Discussion overview'}>
           {threadId ? (
-            <DiscussionThread key={`${threadId}-${admin}`} course={course} threadId={threadId} admin={admin} readOnly={readOnly} categories={categories} onChanged={refresh} onEdit={(thread) => setComposer({ editing: thread })} />
+            <DiscussionThread key={`${threadId}-${admin}`} course={course} threadId={threadId} admin={admin} readOnly={readOnly} categories={categories} refreshVersion={refreshVersion} onChanged={refresh} onEdit={(thread) => setComposer({ editing: thread })} />
           ) : (
             <div className="hidden rounded-xl border border-blue-100 bg-gradient-to-br from-white to-blue-50 p-6 shadow-sm lg:block">
               <DiscussionEmpty title="Select a post to join the conversation" action={!readOnly && <button type="button" onClick={() => setComposer({})} className={discussionPrimaryButtonClass}>Ask a question</button>}>
@@ -158,8 +168,10 @@ export function DiscussionBoard({ course, admin = false, readOnly = false }) {
 
       {composer && (
         <DiscussionComposer
+          key={courseIdentity}
           course={course}
           admin={admin}
+          accountId={accountId}
           categories={categories}
           editing={composer.editing}
           onClose={() => setComposer(null)}

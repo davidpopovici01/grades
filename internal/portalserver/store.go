@@ -361,7 +361,20 @@ func remapStudentIDs(db dbtx, idMap []PortalIDMapping) error {
 	}
 
 	for _, id := range orphans {
+		detachedID := -id - studentIDRemapOffset
+		for _, ref := range studentIDKeyedTables {
+			if ref.table == "published_accounts" || ref.table == "published_students" {
+				continue
+			}
+			if _, err := db.Exec(fmt.Sprintf(`UPDATE %s SET %s = ? WHERE %s = ?`, ref.table, ref.column, ref.column),
+				detachedID, id); err != nil {
+				return err
+			}
+		}
 		if _, err := db.Exec(`DELETE FROM published_accounts WHERE student_pk = ?`, id); err != nil {
+			return err
+		}
+		if _, err := db.Exec(`DELETE FROM published_students WHERE student_pk = ?`, id); err != nil {
 			return err
 		}
 	}
@@ -558,16 +571,36 @@ func (s *Store) ListCourses() ([]CourseInfo, error) {
 // student snapshots. Discussion files are removed only after the transaction
 // commits, so a failed deletion never strands database references.
 func (s *Store) DeleteCourse(courseYearID, termID int) error {
-	attachments, err := discussionAttachmentNamesForCourse(s.db, courseYearID, termID)
-	if err != nil {
-		return err
-	}
 	tx, err := s.db.Begin()
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-
+	attachments, err := discussionAttachmentNamesForCourse(tx, courseYearID, termID)
+	if err != nil {
+		return err
+	}
+	rows, err := tx.Query(`SELECT stored_name FROM discussion_pending_unlinks WHERE course_year_id = ? AND term_id = ?`, courseYearID, termID)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			rows.Close()
+			return err
+		}
+		attachments = append(attachments, name)
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
+	for _, name := range attachments {
+		if _, err := tx.Exec(`INSERT INTO discussion_pending_unlinks(stored_name, course_year_id, term_id, created_at)
+			VALUES (?, ?, ?, ?) ON CONFLICT(stored_name) DO NOTHING`, name, courseYearID, termID, discussionNow()); err != nil {
+			return err
+		}
+	}
 	if err := deleteDiscussionCourse(tx, courseYearID, termID); err != nil {
 		return err
 	}
@@ -580,7 +613,10 @@ func (s *Store) DeleteCourse(courseYearID, termID int) error {
 	if err := tx.Commit(); err != nil {
 		return err
 	}
-	return removeDiscussionFiles(s.discussionDir, attachments)
+	if err := removeDiscussionFiles(s.db, s.discussionDir, attachments); err != nil {
+		fmt.Printf("discussion file cleanup for course %d/%d will be retried: %v\n", courseYearID, termID, err)
+	}
+	return nil
 }
 
 // SnapshotRow is one student's raw snapshot JSON for server-side parsing.

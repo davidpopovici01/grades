@@ -304,10 +304,25 @@ func (s *Server) handleDiscussionAttachmentUpload(w http.ResponseWriter, r *http
 	if entry != nil {
 		nullableEntry = entry.ID
 	}
-	result, err := s.store.db.Exec(`INSERT INTO discussion_attachments
+	tx, err := s.store.db.Begin()
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to save image"})
+		return
+	}
+	defer func() { _ = tx.Rollback() }()
+	var threadExists int
+	if err := tx.QueryRow(`SELECT COUNT(*) FROM discussion_threads WHERE id = ?`, thread.ID).Scan(&threadExists); err != nil || threadExists != 1 {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "discussion was deleted before the image was saved"})
+		return
+	}
+	result, err := tx.Exec(`INSERT INTO discussion_attachments
 		(thread_id, entry_id, stored_name, original_name, mime, byte_size, alt_text, sort_order, created_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, thread.ID, nullableEntry, storedName, originalName, mime, size, altText, len(existing), discussionNow())
 	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to save image"})
+		return
+	}
+	if err := tx.Commit(); err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to save image"})
 		return
 	}

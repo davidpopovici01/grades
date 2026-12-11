@@ -5,9 +5,9 @@ import { discussionError, isoDateTimeValue, localDateTimeValue } from '../discus
 import { MarkdownContent } from './MarkdownContent';
 import { discussionPrimaryButtonClass } from './DiscussionUI';
 
-const draftKey = (course, admin) => `discussion-draft-${admin ? 'teacher' : 'student'}-${course.courseYearId}-${course.termId}`;
+const draftKey = (course, admin, accountId) => `discussion-draft-${admin ? 'teacher' : 'student'}-${encodeURIComponent(accountId || 'unknown')}-${course.courseYearId}-${course.termId}`;
 
-function initialForm(course, admin, editing) {
+function initialForm(course, admin, editing, accountId) {
   if (editing) {
     return {
       type: editing.type || 'question',
@@ -32,7 +32,7 @@ function initialForm(course, admin, editing) {
     private: false, scheduledAt: '', poll: null,
   };
   try {
-    const draft = JSON.parse(localStorage.getItem(draftKey(course, admin)) || 'null');
+    const draft = JSON.parse(localStorage.getItem(draftKey(course, admin, accountId)) || 'null');
     return draft ? { ...blank, ...draft } : blank;
   } catch {
     return blank;
@@ -43,8 +43,8 @@ function emptyPoll() {
   return { multipleChoice: false, opensAt: '', closesAt: '', resultVisibility: 'after_vote', allowRevote: false, options: ['', ''] };
 }
 
-export function DiscussionComposer({ course, admin, categories, editing, onClose, onSubmit }) {
-  const [form, setForm] = useState(() => initialForm(course, admin, editing));
+export function DiscussionComposer({ course, admin, accountId, categories, editing, onClose, onSubmit }) {
+  const [form, setForm] = useState(() => initialForm(course, admin, editing, accountId));
   const [mode, setMode] = useState('write');
   const [images, setImages] = useState([]);
   const [related, setRelated] = useState([]);
@@ -81,19 +81,24 @@ export function DiscussionComposer({ course, admin, categories, editing, onClose
   useEffect(() => {
     if (editing) return;
     const { ...draft } = form;
-    localStorage.setItem(draftKey(course, admin), JSON.stringify(draft));
-  }, [form, course, admin, editing]);
+    localStorage.setItem(draftKey(course, admin, accountId), JSON.stringify(draft));
+  }, [form, course, admin, accountId, editing]);
 
   useEffect(() => {
+    let active = true;
     if (form.type !== 'question' || form.title.trim().length < 5 || editing) {
-      return undefined;
+      Promise.resolve().then(() => { if (active) setRelated([]); });
+      return () => { active = false; };
     }
     const timer = window.setTimeout(() => {
       getRelatedDiscussions(course, form.title.trim(), admin)
-        .then((data) => setRelated(data.threads.slice(0, 4)))
-        .catch(() => setRelated([]));
+        .then((data) => { if (active) setRelated(data.threads.slice(0, 4)); })
+        .catch(() => { if (active) setRelated([]); });
     }, 450);
-    return () => window.clearTimeout(timer);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
   }, [course, form.title, form.type, admin, editing]);
 
   const chooseCategory = (categoryId) => {
@@ -155,6 +160,10 @@ export function DiscussionComposer({ course, admin, categories, editing, onClose
         setError('The poll closing time must be after its opening time.');
         return;
       }
+      if (form.poll.resultVisibility === 'after_close' && !form.poll.closesAt) {
+        setError('Choose a closing time so students know when poll results become visible.');
+        return;
+      }
     }
     const body = {
       courseYearId: course.courseYearId,
@@ -162,9 +171,8 @@ export function DiscussionComposer({ course, admin, categories, editing, onClose
       kind: form.type,
       title: form.title.trim(),
       body: form.body,
-      categoryId: form.categoryId || null,
-      anonymous: admin ? false : form.anonymous,
-      private: admin ? false : form.private,
+      categoryId: form.categoryId ? Number(form.categoryId) : null,
+      ...(!admin ? { anonymous: form.anonymous, private: form.private } : {}),
       scheduledAt: admin && form.type === 'announcement' ? isoDateTimeValue(form.scheduledAt) : null,
       poll: form.type === 'poll' ? {
         multipleChoice: form.poll.multipleChoice,
@@ -178,7 +186,7 @@ export function DiscussionComposer({ course, admin, categories, editing, onClose
     setSubmitting(true);
     try {
       await onSubmit(body, images, editing);
-      if (!editing) localStorage.removeItem(draftKey(course, admin));
+      if (!editing) localStorage.removeItem(draftKey(course, admin, accountId));
     } catch (err) {
       setError(discussionError(err, 'Your post could not be saved. Your draft is still here.'));
       setSubmitting(false);

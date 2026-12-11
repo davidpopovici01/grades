@@ -24,7 +24,7 @@ export function DiscussionAnswer({ answer, thread, admin, readOnly, onAccept, on
         {(answer.editedAt || Number(answer.revisionCount || 0) > 0) && <DiscussionRevisions threadId={thread.id} entryId={answer.id} admin={admin} />}
       </div>
 
-      {answer.deleted ? <p className="mt-4 text-sm italic text-gray-400">This answer was deleted.</p> : editing ? (
+      {answer.deleted ? <p className="mt-4 text-sm italic text-gray-400">This answer was deleted.</p> : editing && (!readOnly || admin) ? (
         <div className="mt-4"><DiscussionEntryForm kind="answer" admin={admin} editing={answer} onCancel={() => setEditing(false)} onSubmit={async (body, images) => { await onUpdate(answer, body, images); setEditing(false); }} /></div>
       ) : (
         <><MarkdownContent className="mt-3">{answer.body}</MarkdownContent><DiscussionAttachments attachments={answer.attachments || []} admin={admin} /></>
@@ -34,8 +34,8 @@ export function DiscussionAnswer({ answer, thread, admin, readOnly, onAccept, on
         {!admin && !readOnly && !answer.deleted && <button type="button" onClick={() => onReaction(answer, 'helpful', !helpful.active)} aria-pressed={helpful.active} className={`rounded-lg border px-3 py-1.5 text-xs font-medium ${helpful.active ? 'border-blue-300 bg-blue-50 text-blue-700' : 'border-gray-300 text-gray-600 hover:bg-gray-50'}`}>Helpful{helpful.count > 0 ? ` · ${helpful.count}` : ''}</button>}
         {canAccept && !answer.deleted && <button type="button" onClick={() => onAccept(accepted ? null : answer.id)} className={`rounded-lg border px-3 py-1.5 text-xs font-medium ${accepted ? 'border-emerald-300 text-emerald-700 hover:bg-emerald-50' : 'border-gray-300 text-gray-600 hover:bg-gray-50'}`}>{accepted ? 'Reopen question' : 'Accept answer'}</button>}
         {admin && !answer.deleted && <button type="button" onClick={() => onEndorse(answer, !answer.endorsed)} aria-pressed={answer.endorsed} className={`rounded-lg border px-3 py-1.5 text-xs font-medium ${answer.endorsed ? 'border-blue-300 bg-blue-50 text-blue-700' : 'border-gray-300 text-gray-600 hover:bg-gray-50'}`}>{answer.endorsed ? 'Remove endorsement' : 'Endorse'}</button>}
-        {(answer.canEdit || answer.mine || admin) && !answer.deleted && <button type="button" onClick={() => setEditing(true)} className="px-2 text-xs text-gray-600 hover:underline">Edit</button>}
-        {(answer.canDelete || answer.mine || admin) && !answer.deleted && <button type="button" onClick={() => onDelete(answer)} className="px-2 text-xs text-red-600 hover:underline">Delete</button>}
+        {(!readOnly || admin) && (answer.canEdit || answer.mine || admin) && !answer.deleted && <button type="button" onClick={() => setEditing(true)} className="px-2 text-xs text-gray-600 hover:underline">Edit</button>}
+        {(!readOnly || admin) && (answer.canDelete || answer.mine || admin) && !answer.deleted && <button type="button" onClick={() => onDelete(answer)} className="px-2 text-xs text-red-600 hover:underline">Delete</button>}
         {admin && answer.deleted && <button type="button" onClick={() => onRestore(answer)} className="px-2 text-xs text-blue-700 hover:underline">Restore</button>}
       </div>
     </article>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { adminListStudents, deleteDiscussionCategory, getDiscussionRestrictions, removeDiscussionRestriction, saveDiscussionCategory, setDiscussionRestriction } from '../api';
 import { discussionError, localDateTimeValue } from '../discussionFormat';
 import { discussionPrimaryButtonClass } from './DiscussionUI';
@@ -14,10 +14,18 @@ export function DiscussionCourseSettings({ course, categories, onClose, onChange
   const [notice, setNotice] = useState('');
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    adminListStudents(course.courseYearId, course.termId).then((data) => setStudents(data?.students || data || [])).catch(() => setStudents([]));
-    getDiscussionRestrictions(course).then(setRestrictions).catch(() => setRestrictions([]));
+  const loadSettings = useCallback(() => {
+    setError('');
+    return Promise.all([
+      adminListStudents(course.courseYearId, course.termId),
+      getDiscussionRestrictions(course),
+    ]).then(([studentData, restrictionData]) => {
+      setStudents(studentData?.students || studentData || []);
+      setRestrictions(restrictionData);
+    }).catch((err) => setError(discussionError(err, 'Course settings could not be loaded.')));
   }, [course]);
+
+  useEffect(() => { Promise.resolve().then(loadSettings); }, [loadSettings]);
 
   useEffect(() => {
     const onKey = (event) => event.key === 'Escape' && onClose();
@@ -44,7 +52,7 @@ export function DiscussionCourseSettings({ course, categories, onClose, onChange
     setSaving(true);
     setError('');
     try {
-      await setDiscussionRestriction(course, { ...restriction, expiresAt: restriction.expiresAt ? new Date(restriction.expiresAt).toISOString() : null });
+      await setDiscussionRestriction(course, { ...restriction, studentId: Number(restriction.studentId), expiresAt: restriction.expiresAt ? new Date(restriction.expiresAt).toISOString() : null });
       const updated = await getDiscussionRestrictions(course);
       setRestrictions(updated);
       setRestriction({ studentId: '', reason: '', expiresAt: '' });
@@ -52,12 +60,28 @@ export function DiscussionCourseSettings({ course, categories, onClose, onChange
     } catch (err) { setError(discussionError(err)); } finally { setSaving(false); }
   };
 
+  const removeRestriction = async (studentId) => {
+    setError('');
+    try {
+      await removeDiscussionRestriction(course, studentId);
+      setRestrictions((current) => current.filter((item) => String(item.studentId) !== String(studentId)));
+    } catch (err) {
+      setError(discussionError(err, 'The restriction could not be removed.'));
+      return;
+    }
+    try {
+      setRestrictions(await getDiscussionRestrictions(course));
+    } catch (err) {
+      setError(discussionError(err, 'The restriction was removed, but the list could not be refreshed.'));
+    }
+  };
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-gray-950/50 p-4" role="presentation">
       <section role="dialog" aria-modal="true" aria-labelledby="course-discussion-settings" className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white shadow-2xl">
         <header className="sticky top-0 flex items-center justify-between border-b border-gray-200 bg-white px-5 py-4"><h2 id="course-discussion-settings" className="text-lg font-semibold">Discussion course settings</h2><button type="button" onClick={onClose} autoFocus className="rounded p-2 text-xl text-gray-500 hover:bg-gray-100" aria-label="Close settings">×</button></header>
         <div className="space-y-6 p-5">
-          {error && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert">{error}</p>}
+          {error && <div className="rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert"><span>{error}</span><button type="button" onClick={loadSettings} className="ml-3 font-medium underline">Retry</button></div>}
           {notice && <p className="rounded-lg bg-green-50 p-3 text-sm text-green-700" role="status">{notice}</p>}
           <section>
             <h3 className="font-semibold text-gray-900">Categories &amp; posting templates</h3>
@@ -83,7 +107,7 @@ export function DiscussionCourseSettings({ course, categories, onClose, onChange
               <label className="text-sm text-gray-700 sm:col-span-2">Reason<textarea value={restriction.reason} onChange={(event) => setRestriction({ ...restriction, reason: event.target.value })} required rows={2} className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2" /></label>
               <button type="submit" disabled={saving} className={`${discussionPrimaryButtonClass} sm:col-span-2 sm:justify-self-start`}>Save restriction</button>
             </form>
-            {restrictions.length > 0 && <ul className="mt-3 divide-y divide-gray-100 rounded-lg border border-gray-200">{restrictions.map((item) => { const student = students.find((itemStudent) => String(itemStudent.studentId || itemStudent.id) === String(item.studentId)); return <li key={item.id || item.studentId} className="flex items-center gap-3 p-3 text-sm"><div className="flex-1"><p className="font-medium">{item.studentName || item.name || (student && `${student.firstName || ''} ${student.lastName || ''}`.trim()) || student?.username || item.studentId}</p><p className="text-xs text-gray-500">{item.reason} · until {item.expiresAt ? new Date(item.expiresAt).toLocaleString() : 'no expiry'}</p></div><button type="button" onClick={async () => { await removeDiscussionRestriction(course, item.studentId); setRestrictions(await getDiscussionRestrictions(course)); }} className="text-xs text-red-600">Remove</button></li>; })}</ul>}
+            {restrictions.length > 0 && <ul className="mt-3 divide-y divide-gray-100 rounded-lg border border-gray-200">{restrictions.map((item) => { const student = students.find((itemStudent) => String(itemStudent.studentId || itemStudent.id) === String(item.studentId)); return <li key={item.id || item.studentId} className="flex items-center gap-3 p-3 text-sm"><div className="flex-1"><p className="font-medium">{item.studentName || item.name || (student && `${student.firstName || ''} ${student.lastName || ''}`.trim()) || student?.username || item.studentId}</p><p className="text-xs text-gray-500">{item.reason} · until {item.expiresAt ? new Date(item.expiresAt).toLocaleString() : 'no expiry'}</p></div><button type="button" onClick={() => removeRestriction(item.studentId)} className="text-xs text-red-600">Remove</button></li>; })}</ul>}
           </section>
         </div>
       </section>

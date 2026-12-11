@@ -21,15 +21,15 @@ function Comment({ comment, replies, allComments, threadId, answerId, admin, rea
           <time dateTime={comment.createdAt}>{formatDiscussionDate(comment.createdAt)}</time>
           {(comment.editedAt || revisionCount(comment) > 0) && <DiscussionRevisions threadId={threadId} entryId={comment.id} admin={admin} />}
         </div>
-        {comment.deleted ? <p className="mt-2 text-sm italic text-gray-400">This comment was deleted.</p> : editing ? (
+        {comment.deleted ? <p className="mt-2 text-sm italic text-gray-400">This comment was deleted.</p> : editing && (!readOnly || admin) ? (
           <div className="mt-2"><DiscussionEntryForm admin={admin} editing={comment} onCancel={() => setEditing(false)} onSubmit={async (body) => { await onUpdate(comment, body); setEditing(false); }} /></div>
         ) : (
           <><MarkdownContent className="mt-1">{comment.body}</MarkdownContent><DiscussionAttachments attachments={comment.attachments || []} admin={admin} /></>
         )}
         <div className="mt-1 flex flex-wrap gap-3 text-xs">
           {!readOnly && depth === 0 && !comment.deleted && !comment.staffOnly && <button type="button" onClick={() => setReplying((value) => !value)} className="font-medium text-blue-700 hover:underline">Reply</button>}
-          {(comment.canEdit || comment.mine || admin) && !comment.deleted && <button type="button" onClick={() => setEditing(true)} className="text-gray-600 hover:underline">Edit</button>}
-          {(comment.canDelete || comment.mine || admin) && !comment.deleted && <button type="button" onClick={() => onDelete(comment)} className="text-red-600 hover:underline">Delete</button>}
+          {(!readOnly || admin) && (comment.canEdit || comment.mine || admin) && !comment.deleted && <button type="button" onClick={() => setEditing(true)} className="text-gray-600 hover:underline">Edit</button>}
+          {(!readOnly || admin) && (comment.canDelete || comment.mine || admin) && !comment.deleted && <button type="button" onClick={() => onDelete(comment)} className="text-red-600 hover:underline">Delete</button>}
           {admin && comment.deleted && <button type="button" onClick={() => onRestore(comment)} className="text-blue-700 hover:underline">Restore</button>}
         </div>
         {replying && <div className="mt-2"><DiscussionEntryForm admin={admin} autoFocus onCancel={() => setReplying(false)} onSubmit={async (body, images) => { await onCreate({ ...body, parentId: comment.id, answerId }, images); setReplying(false); }} /></div>}

@@ -30,7 +30,7 @@ import { DiscussionRevisions } from './DiscussionRevisions';
 import { DiscussionBadge, DiscussionError, DiscussionLoading, discussionButtonClass } from './DiscussionUI';
 import { MarkdownContent } from './MarkdownContent';
 
-export function DiscussionThread({ course, threadId, admin, readOnly, categories, onChanged, onEdit }) {
+export function DiscussionThread({ course, threadId, admin, readOnly, categories, refreshVersion = 0, onChanged, onEdit }) {
   const [detail, setDetail] = useState(null);
   const [error, setError] = useState('');
   const [actionError, setActionError] = useState('');
@@ -60,19 +60,23 @@ export function DiscussionThread({ course, threadId, admin, readOnly, categories
       })
       .catch((err) => active && setError(discussionError(err, 'Could not load this discussion.')));
     return () => { active = false; };
-  }, [course, threadId, admin, readOnly]);
+  }, [course, threadId, admin, readOnly, refreshVersion]);
 
   const run = async (promise, message = 'Discussion updated.') => {
     setActionError('');
     setNotice('');
     try {
       await promise;
-      await load();
-      onChanged();
-      setNotice(message);
     } catch (err) {
       setActionError(discussionError(err));
       throw err;
+    }
+    onChanged();
+    setNotice(message);
+    try {
+      await load();
+    } catch {
+      setActionError('The change was saved, but this conversation could not be refreshed. Retry loading the conversation before making another change.');
     }
   };
 
@@ -90,19 +94,28 @@ export function DiscussionThread({ course, threadId, admin, readOnly, categories
     return new Date(a.createdAt) - new Date(b.createdAt);
   });
 
+  const uploadEntryImages = async (entryId, images) => {
+    if (!images.length || !entryId) return;
+    try {
+      await uploadDiscussionAttachments({ threadId: thread.id, entryId }, images, admin);
+    } catch (err) {
+      setActionError(`The text was saved, but some images were not uploaded: ${discussionError(err)} Edit the contribution to retry only its images.`);
+    }
+  };
+
   const createEntry = async (body, images, kind = 'comment') => {
     const entryKind = body.staffOnly ? 'staff_note' : kind;
     await run((async () => {
       const result = await createDiscussionEntry(course, { body: body.body, anonymous: body.anonymous, threadId: thread.id, kind: entryKind, parentId: body.parentId || null }, admin);
       const entry = result?.entry || result;
-      if (images.length && entry?.id) await uploadDiscussionAttachments({ threadId: thread.id, entryId: entry.id }, images, admin);
+      await uploadEntryImages(entry?.id, images);
     })(), kind === 'answer' ? 'Your answer was posted.' : 'Your comment was posted.');
   };
 
   const updateEntry = async (entry, body, images = []) => {
     await run((async () => {
       await updateDiscussionEntry(entry.id, { body: body.body, anonymous: body.anonymous }, admin);
-      if (images.length) await uploadDiscussionAttachments({ threadId: thread.id, entryId: entry.id }, images, admin);
+      await uploadEntryImages(entry.id, images);
     })());
   };
 
@@ -130,7 +143,7 @@ export function DiscussionThread({ course, threadId, admin, readOnly, categories
         </div>
 
         {thread.duplicateTargetId && <div className="mt-4 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800">Marked as a duplicate. <Link to={`${admin ? '/admin' : ''}/discussion/${thread.duplicateTargetId}`} className="font-medium underline">Open the canonical discussion</Link>.</div>}
-        {admin && thread.moderationFeedback && <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"><span className="font-semibold">Moderation feedback:</span> {thread.moderationFeedback}</div>}
+        {(admin || thread.mine) && thread.moderationFeedback && <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"><span className="font-semibold">Moderation feedback:</span> {thread.moderationFeedback}</div>}
         <MarkdownContent className="mt-5">{thread.body}</MarkdownContent>
         <DiscussionAttachments attachments={thread.attachments || []} admin={admin} />
         {thread.poll && <DiscussionPoll key={thread.poll.id || thread.id} poll={thread.poll} threadId={thread.id} admin={admin} readOnly={readOnly || locked} onVote={(id, optionIds) => run(voteDiscussionPoll(id, optionIds, admin), 'Your vote was recorded.')} />}

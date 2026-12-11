@@ -38,7 +38,7 @@ export function DiscussionEntryForm({ kind = 'comment', admin = false, editing =
     setSaving(true);
     setError('');
     try {
-      await onSubmit({ body, anonymous: admin ? false : anonymous, staffOnly: admin && staffOnly }, images);
+      await onSubmit({ body, ...(!admin ? { anonymous } : {}), staffOnly: admin && !editing && staffOnly }, images);
       if (!editing) {
         setBody('');
         images.forEach((image) => URL.revokeObjectURL(image.preview));
@@ -62,7 +62,7 @@ export function DiscussionEntryForm({ kind = 'comment', admin = false, editing =
       )}
       <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-gray-600">
         {!admin && <label className="flex items-center gap-2"><input type="checkbox" checked={anonymous} onChange={(event) => setAnonymous(event.target.checked)} />Anonymous to classmates <span title="Your teacher can always see your name" aria-label="Your teacher can always see your name">ⓘ</span></label>}
-        {admin && kind === 'comment' && <label className="flex items-center gap-2"><input type="checkbox" checked={staffOnly} onChange={(event) => setStaffOnly(event.target.checked)} />Staff-only note</label>}
+        {admin && kind === 'comment' && !editing && <label className="flex items-center gap-2"><input type="checkbox" checked={staffOnly} onChange={(event) => setStaffOnly(event.target.checked)} />Staff-only note</label>}
         <button type="button" onClick={() => fileRef.current?.click()} className="font-medium text-gray-600 hover:text-gray-900">Add images</button>
         <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/gif" multiple onChange={addImages} className="hidden" aria-label={`Add images to ${label}`} />
       </div>

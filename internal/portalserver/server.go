@@ -382,6 +382,13 @@ func (s *Server) readToken(r *http.Request) (*PortalClaims, error) {
 	if err != nil {
 		return nil, err
 	}
+	account, err := s.store.GetAccountByStudentID(claims.StudentID)
+	if err != nil {
+		return nil, err
+	}
+	if account == nil || !strings.EqualFold(strings.TrimSpace(account.Username), strings.TrimSpace(claims.Username)) {
+		return nil, fmt.Errorf("session identity is no longer valid")
+	}
 	if err := s.store.TouchLastSeen(claims.StudentID); err != nil {
 		fmt.Printf("last-seen update failed for %s: %v\n", claims.Username, err)
 	}

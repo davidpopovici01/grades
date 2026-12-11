@@ -121,6 +121,9 @@ type DiscussionFilter struct {
 	Teacher        bool
 	Query          string
 	CategoryID     int64
+	Kind           string
+	DeletedOnly    bool
+	Aging          bool
 	Unread         bool
 	Updated        bool
 	Unanswered     bool
@@ -224,6 +227,13 @@ func (s *Store) migrateDiscussions() error {
 			created_at TEXT NOT NULL
 		);`,
 		`CREATE INDEX IF NOT EXISTS idx_discussion_attachments_thread ON discussion_attachments(thread_id, entry_id, sort_order, id);`,
+		`CREATE TABLE IF NOT EXISTS discussion_pending_unlinks (
+			stored_name TEXT PRIMARY KEY,
+			course_year_id INTEGER NOT NULL,
+			term_id INTEGER NOT NULL,
+			created_at TEXT NOT NULL
+		);`,
+		`CREATE INDEX IF NOT EXISTS idx_discussion_pending_unlinks_course ON discussion_pending_unlinks(course_year_id, term_id);`,
 		`CREATE TABLE IF NOT EXISTS discussion_revisions (
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
 			thread_id INTEGER NOT NULL,
@@ -473,21 +483,26 @@ func (s *Store) SaveDiscussionCategory(category *DiscussionCategory) error {
 }
 
 func (s *Store) DeleteDiscussionCategory(id int64) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
 	var count int
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM discussion_threads WHERE category_id = ?`, id).Scan(&count); err != nil {
+	if err := tx.QueryRow(`SELECT COUNT(*) FROM discussion_threads WHERE category_id = ?`, id).Scan(&count); err != nil {
 		return err
 	}
 	if count > 0 {
 		return fmt.Errorf("category is in use")
 	}
-	result, err := s.db.Exec(`DELETE FROM discussion_categories WHERE id = ?`, id)
+	result, err := tx.Exec(`DELETE FROM discussion_categories WHERE id = ?`, id)
 	if err != nil {
 		return err
 	}
 	if affected, _ := result.RowsAffected(); affected == 0 {
 		return sql.ErrNoRows
 	}
-	return nil
+	return tx.Commit()
 }
 
 // CreateDiscussionThread inserts content, poll settings, and the author's
@@ -498,6 +513,19 @@ func (s *Store) CreateDiscussionThread(thread *DiscussionThread, poll *Discussio
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if thread.CategoryID != nil {
+		var active, approvalRequired int
+		err := tx.QueryRow(`SELECT active, approval_required FROM discussion_categories
+			WHERE id = ? AND course_year_id = ? AND term_id = ?`, *thread.CategoryID, thread.CourseYearID, thread.TermID).
+			Scan(&active, &approvalRequired)
+		if err == sql.ErrNoRows || (!thread.Teacher && active == 0) {
+			return fmt.Errorf("invalid category")
+		}
+		if err != nil {
+			return err
+		}
+		thread.Pending = !thread.Teacher && approvalRequired != 0
+	}
 	now := discussionNow()
 	thread.CreatedAt, thread.LastActivityAt = now, now
 	result, err := tx.Exec(`INSERT INTO discussion_threads
@@ -617,12 +645,23 @@ func (s *Store) ListDiscussionThreads(filter DiscussionFilter) ([]DiscussionThre
 		if !filter.IncludeDeleted {
 			conditions = append(conditions, "t.deleted_at IS NULL")
 		}
+		if filter.DeletedOnly {
+			conditions = append(conditions, "t.deleted_at IS NOT NULL")
+		}
 		if filter.Pending {
 			conditions = append(conditions, "t.pending = 1")
 		}
 		if filter.Hidden {
 			conditions = append(conditions, "t.hidden = 1")
 		}
+	}
+	if filter.Kind != "" {
+		conditions = append(conditions, "t.kind = ?")
+		args = append(args, filter.Kind)
+	}
+	if filter.Aging {
+		conditions = append(conditions, "t.kind = 'question' AND t.accepted_entry_id IS NULL AND t.created_at <= ?")
+		args = append(args, time.Now().UTC().Add(-72*time.Hour).Format(time.RFC3339))
 	}
 	if filter.Query != "" {
 		like := "%" + filter.Query + "%"
@@ -864,6 +903,11 @@ func (s *Store) discussionCounts(threadID int64, studentPK int) (map[string]any,
 		}
 		out[name] = count
 	}
+	var endorsed int
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM discussion_entries WHERE thread_id = ? AND endorsed = 1 AND deleted_at IS NULL`, threadID).Scan(&endorsed); err != nil {
+		return nil, err
+	}
+	out["endorsed"] = endorsed > 0
 	for name, table := range map[string]string{"following": "discussion_follows", "bookmarked": "discussion_bookmarks"} {
 		var count int
 		if err := s.db.QueryRow(`SELECT COUNT(*) FROM `+table+` WHERE thread_id = ? AND student_pk = ?`, threadID, studentPK).Scan(&count); err != nil {
@@ -889,9 +933,9 @@ func (s *Store) discussionCounts(threadID int64, studentPK int) (map[string]any,
 // reply notification generation idempotent.
 func notifyDiscussionFollowers(tx *sql.Tx, threadID, entryID int64, kind string, excludeStudent int) error {
 	_, err := tx.Exec(`INSERT INTO discussion_notifications(recipient_student_pk, thread_id, entry_id, kind, created_at)
-		SELECT f.student_pk, ?, ?, ?, ? FROM discussion_follows f WHERE f.student_pk != ?
+		SELECT f.student_pk, ?, ?, ?, ? FROM discussion_follows f WHERE f.thread_id = ? AND f.student_pk != ?
 		ON CONFLICT(recipient_student_pk, thread_id, entry_id, kind) DO NOTHING`,
-		threadID, entryID, kind, discussionNow(), excludeStudent)
+		threadID, entryID, kind, discussionNow(), threadID, excludeStudent)
 	return err
 }
 

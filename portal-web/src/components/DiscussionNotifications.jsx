@@ -9,7 +9,7 @@ const EVENT_LABELS = {
   endorsed: 'Teacher endorsement', announcement: 'Class announcement', poll_deadline: 'Poll closing soon',
 };
 
-export function DiscussionNotifications() {
+export function DiscussionNotifications({ onSelectCourse }) {
   const [unread, setUnread] = useState(0);
   const [open, setOpen] = useState(false);
   const [data, setData] = useState({ notifications: [], nextCursor: '' });
@@ -68,6 +68,9 @@ export function DiscussionNotifications() {
       } catch { /* Navigation still works if read state cannot be updated. */ }
     }
     setOpen(false);
+    if (notification.courseYearId !== undefined && notification.termId !== undefined) {
+      onSelectCourse?.(`${notification.courseYearId}-${notification.termId}`);
+    }
     navigate(`/discussion/${notification.threadId}`);
   };
 

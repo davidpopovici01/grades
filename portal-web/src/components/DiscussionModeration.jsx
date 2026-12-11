@@ -3,7 +3,7 @@ import { discussionButtonClass } from './DiscussionUI';
 
 export function DiscussionModeration({ thread, onModerate, onDelete, onRestore }) {
   const [feedback, setFeedback] = useState(thread.moderationFeedback || '');
-  const [duplicateId, setDuplicateId] = useState(thread.duplicateOfId || thread.duplicateTargetId || '');
+  const [duplicateId, setDuplicateId] = useState(String(thread.duplicateOfId || thread.duplicateTargetId || ''));
   const [busy, setBusy] = useState(false);
 
   const run = async (body) => {

@@ -313,13 +313,13 @@ func (s *Server) discussionEntryJSON(actor *discussionActor, thread *DiscussionT
 		out["deletedAt"] = entry.DeletedAt
 	}
 	var helpful, reacted, revisions int
-	if err := s.store.db.QueryRow(`SELECT COUNT(*) FROM discussion_reactions WHERE entry_id = ? AND kind = 'helpful'`, entry.ID).Scan(&helpful); err != nil {
+	if err := s.store.db.QueryRow(`SELECT COUNT(*) FROM discussion_reactions WHERE thread_id = ? AND entry_id = ? AND kind = 'helpful'`, thread.ID, entry.ID).Scan(&helpful); err != nil {
 		return nil, err
 	}
-	if err := s.store.db.QueryRow(`SELECT COUNT(*) FROM discussion_reactions WHERE entry_id = ? AND student_pk = ? AND kind = 'helpful'`, entry.ID, actor.StudentPK).Scan(&reacted); err != nil {
+	if err := s.store.db.QueryRow(`SELECT COUNT(*) FROM discussion_reactions WHERE thread_id = ? AND entry_id = ? AND student_pk = ? AND kind = 'helpful'`, thread.ID, entry.ID, actor.StudentPK).Scan(&reacted); err != nil {
 		return nil, err
 	}
-	if err := s.store.db.QueryRow(`SELECT COUNT(*) FROM discussion_revisions WHERE entry_id = ?`, entry.ID).Scan(&revisions); err != nil {
+	if err := s.store.db.QueryRow(`SELECT COUNT(*) FROM discussion_revisions WHERE thread_id = ? AND entry_id = ?`, thread.ID, entry.ID).Scan(&revisions); err != nil {
 		return nil, err
 	}
 	out["helpfulCount"], out["helpful"], out["revisionCount"] = helpful, reacted > 0, revisions
@@ -345,7 +345,8 @@ func parseDiscussionFilter(r *http.Request, actor *discussionActor) (DiscussionF
 	limit, _ := strconv.Atoi(query.Get("limit"))
 	filter := DiscussionFilter{
 		CourseYearID: courseYearID, TermID: termID, StudentPK: actor.StudentPK, Teacher: actor.Teacher,
-		Query: strings.TrimSpace(query.Get("q")), CategoryID: categoryID,
+		Query: strings.TrimSpace(query.Get("q")), CategoryID: categoryID, Kind: query.Get("kind"),
+		DeletedOnly: boolValue("deletedOnly"), Aging: boolValue("aging"),
 		Unread: boolValue("unread"), Updated: boolValue("updated"), Unanswered: boolValue("unanswered"),
 		Unresolved: boolValue("unresolved"), Endorsed: boolValue("endorsed"), Following: boolValue("following"),
 		Bookmarked: boolValue("bookmarked"), Mine: boolValue("mine"), Staff: boolValue("staff"),
@@ -355,6 +356,13 @@ func parseDiscussionFilter(r *http.Request, actor *discussionActor) (DiscussionF
 	}
 	if filter.Order != "" && filter.Order != "created" && filter.Order != "activity" {
 		return DiscussionFilter{}, fmt.Errorf("order must be activity or created")
+	}
+	validKinds := map[string]bool{"": true, discussionQuestion: true, discussionStatement: true, discussionAnnouncement: true, discussionPoll: true}
+	if !validKinds[filter.Kind] {
+		return DiscussionFilter{}, fmt.Errorf("invalid discussion type")
+	}
+	if filter.DeletedOnly {
+		filter.IncludeDeleted = true
 	}
 	for _, value := range []*string{&filter.From, &filter.To} {
 		if *value != "" {
@@ -508,6 +516,10 @@ func (s *Server) createDiscussionThread(w http.ResponseWriter, r *http.Request, 
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "poll closing time must be after opening time"})
 			return
 		}
+		if visibility == "after_close" && closesAt == nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "after-close polls require a closing time"})
+			return
+		}
 		poll = &DiscussionPoll{MultipleChoice: req.Poll.MultipleChoice, OpensAt: opensAt, ClosesAt: closesAt,
 			ResultsVisibility: visibility, AllowRevote: req.Poll.AllowRevote}
 		seen := map[string]bool{}
@@ -531,8 +543,7 @@ func (s *Server) createDiscussionThread(w http.ResponseWriter, r *http.Request, 
 	s.logActivity(actor.StudentPK, actor.Username, activityDiscussionCreate, thread.Title)
 	mapped, err := s.discussionThreadJSON(actor, thread, true)
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to load discussion"})
-		return
+		mapped = map[string]any{"id": thread.ID, "kind": thread.Kind, "title": thread.Title}
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"thread": mapped})
 }
@@ -614,6 +625,24 @@ type discussionThreadUpdate struct {
 	ScheduledAt        *string `json:"scheduledAt"`
 	ModerationFeedback *string `json:"moderationFeedback"`
 	Restore            bool    `json:"restore"`
+	CategoryIDSet      bool    `json:"-"`
+	ScheduledAtSet     bool    `json:"-"`
+}
+
+func (u *discussionThreadUpdate) UnmarshalJSON(data []byte) error {
+	type updateAlias discussionThreadUpdate
+	var decoded updateAlias
+	if err := json.Unmarshal(data, &decoded); err != nil {
+		return err
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(data, &fields); err != nil {
+		return err
+	}
+	*u = discussionThreadUpdate(decoded)
+	_, u.CategoryIDSet = fields["categoryId"]
+	_, u.ScheduledAtSet = fields["scheduledAt"]
+	return nil
 }
 
 func (s *Server) updateDiscussionThread(w http.ResponseWriter, r *http.Request, actor *discussionActor, thread *DiscussionThread) {
@@ -626,6 +655,7 @@ func (s *Server) updateDiscussionThread(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	before, _ := json.Marshal(thread)
+	requiresApproval := false
 	if req.Title != nil {
 		thread.Title = strings.TrimSpace(*req.Title)
 	}
@@ -636,19 +666,29 @@ func (s *Server) updateDiscussionThread(w http.ResponseWriter, r *http.Request, 
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "title and body are required within size limits"})
 		return
 	}
-	if req.CategoryID != nil {
-		category, err := s.store.DiscussionCategory(*req.CategoryID)
-		if err != nil || category == nil || category.CourseYearID != thread.CourseYearID || category.TermID != thread.TermID {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid category"})
-			return
+	if req.CategoryIDSet {
+		if req.CategoryID == nil {
+			thread.CategoryID = nil
+		} else {
+			category, err := s.store.DiscussionCategory(*req.CategoryID)
+			if err != nil || category == nil || category.CourseYearID != thread.CourseYearID || category.TermID != thread.TermID || (!actor.Teacher && !category.Active) {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid category"})
+				return
+			}
+			thread.CategoryID = req.CategoryID
+			if !actor.Teacher && category.ApprovalRequired {
+				thread.Pending = true
+				requiresApproval = true
+			}
 		}
-		thread.CategoryID = req.CategoryID
 	}
-	if req.Anonymous != nil && !thread.Teacher {
-		thread.Anonymous = *req.Anonymous
-	}
-	if req.Private != nil && !thread.Teacher {
-		thread.Private = *req.Private
+	if !actor.Teacher && !thread.Teacher {
+		if req.Anonymous != nil {
+			thread.Anonymous = *req.Anonymous
+		}
+		if req.Private != nil {
+			thread.Private = *req.Private
+		}
 	}
 	if actor.Teacher {
 		if req.Pending != nil {
@@ -684,13 +724,17 @@ func (s *Server) updateDiscussionThread(w http.ResponseWriter, r *http.Request, 
 			}
 			thread.DuplicateOf = req.DuplicateOf
 		}
-		if req.ScheduledAt != nil {
-			scheduled, err := optionalDiscussionTime(*req.ScheduledAt)
-			if err != nil {
-				writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
-				return
+		if req.ScheduledAtSet {
+			if req.ScheduledAt == nil {
+				thread.ScheduledAt = nil
+			} else {
+				scheduled, err := optionalDiscussionTime(*req.ScheduledAt)
+				if err != nil {
+					writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+					return
+				}
+				thread.ScheduledAt = scheduled
 			}
-			thread.ScheduledAt = scheduled
 		}
 		if req.Restore {
 			thread.DeletedAt = nil
@@ -706,12 +750,27 @@ func (s *Server) updateDiscussionThread(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	defer func() { _ = tx.Rollback() }()
-	_, err = tx.Exec(`UPDATE discussion_threads SET category_id = ?, title = ?, body = ?, anonymous = ?, private = ?,
-		pending = ?, hidden = ?, pinned = ?, locked = ?, duplicate_of = ?, scheduled_at = ?, moderation_feedback = ?,
-		deleted_at = ?, edited_at = ?, last_activity_at = ? WHERE id = ?`, thread.CategoryID, thread.Title, thread.Body,
-		discussionBoolInt(thread.Anonymous), discussionBoolInt(thread.Private), discussionBoolInt(thread.Pending), discussionBoolInt(thread.Hidden), discussionBoolInt(thread.Pinned),
-		discussionBoolInt(thread.Locked), thread.DuplicateOf, thread.ScheduledAt, thread.ModerationFeedback, thread.DeletedAt,
-		thread.EditedAt, now, thread.ID)
+	var result sql.Result
+	if actor.Teacher {
+		result, err = tx.Exec(`UPDATE discussion_threads SET category_id = ?, title = ?, body = ?, anonymous = ?, private = ?,
+			pending = ?, hidden = ?, pinned = ?, locked = ?, duplicate_of = ?, scheduled_at = ?, moderation_feedback = ?,
+			deleted_at = ?, edited_at = ?, last_activity_at = ? WHERE id = ?`, thread.CategoryID, thread.Title, thread.Body,
+			discussionBoolInt(thread.Anonymous), discussionBoolInt(thread.Private), discussionBoolInt(thread.Pending), discussionBoolInt(thread.Hidden), discussionBoolInt(thread.Pinned),
+			discussionBoolInt(thread.Locked), thread.DuplicateOf, thread.ScheduledAt, thread.ModerationFeedback, thread.DeletedAt,
+			thread.EditedAt, now, thread.ID)
+	} else {
+		result, err = tx.Exec(`UPDATE discussion_threads SET category_id = ?, title = ?, body = ?, anonymous = ?, private = ?,
+			pending = CASE WHEN ? THEN 1 ELSE pending END, edited_at = ?, last_activity_at = ? WHERE id = ? AND student_pk = ? AND teacher = 0
+			AND locked = 0 AND hidden = 0 AND deleted_at IS NULL`, thread.CategoryID, thread.Title, thread.Body,
+			discussionBoolInt(thread.Anonymous), discussionBoolInt(thread.Private), requiresApproval,
+			thread.EditedAt, now, thread.ID, actor.StudentPK)
+	}
+	if err == nil && !actor.Teacher {
+		if affected, rowsErr := result.RowsAffected(); rowsErr != nil || affected != 1 {
+			writeJSON(w, http.StatusConflict, map[string]string{"error": "discussion changed before this edit; reload and try again"})
+			return
+		}
+	}
 	if err == nil {
 		_, err = tx.Exec(`INSERT INTO discussion_revisions(thread_id, student_pk, actor_name, teacher, before_json, after_json, created_at)
 			VALUES (?, ?, ?, ?, ?, ?, ?)`, thread.ID, nullableDiscussionStudent(actor), actorName,
@@ -725,7 +784,8 @@ func (s *Server) updateDiscussionThread(w http.ResponseWriter, r *http.Request, 
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to update discussion"})
 		return
 	}
-	if thread.Kind == discussionAnnouncement && !thread.Pending && thread.DeletedAt == nil && !thread.Hidden {
+	if thread.Kind == discussionAnnouncement && !thread.Pending && thread.DeletedAt == nil && !thread.Hidden &&
+		(thread.ScheduledAt == nil || *thread.ScheduledAt <= discussionNow()) {
 		s.notifyAnnouncement(thread)
 	}
 	s.logActivity(actor.StudentPK, actor.Username, activityDiscussionModerate, "update thread "+strconv.FormatInt(thread.ID, 10))

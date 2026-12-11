@@ -28,6 +28,9 @@ const discussionFallback = <div className="py-16 text-center text-sm text-gray-5
 function App() {
   const { user, loading, error, login, logout, checkAuth } = useAuth();
   const [gradesData, setGradesData] = useState(null);
+  const [gradesLoaded, setGradesLoaded] = useState(false);
+  const [gradesError, setGradesError] = useState('');
+  const [gradesReload, setGradesReload] = useState(0);
   const [selectedCourseKey, setSelectedCourseKey] = useState(readStoredCourseKey);
   // The same SPA serves both subdomains; on the materials host, land on /materials.
   const isMaterialsHost = window.location.hostname.startsWith('materials.');
@@ -51,11 +54,26 @@ function App() {
   }
 
   useEffect(() => {
-    if (!user) return;
+    let active = true;
+    if (!user) {
+      Promise.resolve().then(() => { if (active) setGradesLoaded(true); });
+      return () => { active = false; };
+    }
+    Promise.resolve().then(() => {
+      if (!active) return;
+      setGradesLoaded(false);
+      setGradesError('');
+    });
     getGrades()
-      .then((data) => setGradesData(data))
-      .catch(() => setGradesData(null));
-  }, [user]);
+      .then((data) => { if (active) setGradesData(data); })
+      .catch(() => {
+        if (!active) return;
+        setGradesData(null);
+        setGradesError('Your courses could not be loaded. Check your connection and try again.');
+      })
+      .finally(() => { if (active) setGradesLoaded(true); });
+    return () => { active = false; };
+  }, [user, gradesReload]);
 
   if (loading) {
     return (
@@ -128,8 +146,8 @@ function App() {
                   />
                   <Route path="/materials" element={<Materials selectedCourseKey={selectedCourseKey} />} />
                   <Route path="/submissions" element={<Submissions selectedCourseKey={selectedCourseKey} />} />
-                  <Route path="/discussion" element={<Suspense fallback={discussionFallback}><Discussion course={courses[selectedCourseIdx]} user={user} coursesLoaded={Boolean(gradesData)} /></Suspense>} />
-                  <Route path="/discussion/:threadId" element={<Suspense fallback={discussionFallback}><Discussion course={courses[selectedCourseIdx]} user={user} coursesLoaded={Boolean(gradesData)} /></Suspense>} />
+                  <Route path="/discussion" element={<Suspense fallback={discussionFallback}><Discussion course={courses[selectedCourseIdx]} user={user} coursesLoaded={gradesLoaded} coursesError={gradesError} onRetry={() => setGradesReload((value) => value + 1)} /></Suspense>} />
+                  <Route path="/discussion/:threadId" element={<Suspense fallback={discussionFallback}><Discussion course={courses[selectedCourseIdx]} user={user} coursesLoaded={gradesLoaded} coursesError={gradesError} onRetry={() => setGradesReload((value) => value + 1)} /></Suspense>} />
                   <Route
                     path="/what-if"
                     element={

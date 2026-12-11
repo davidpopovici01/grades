@@ -14,7 +14,10 @@ export function AdminDiscussion({ stats = false }) {
   const navigate = useNavigate();
 
   const loadCourses = useCallback(() => adminListCourses()
-    .then((data) => setCourses(data?.courses || []))
+    .then((data) => {
+      setCourses(data?.courses || []);
+      setError('');
+    })
     .catch((err) => {
       if (err.status === 401) {
         sessionStorage.removeItem('adminToken');

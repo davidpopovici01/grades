@@ -1,9 +1,11 @@
 package portalserver
 
 import (
+	"database/sql"
 	"encoding/json"
 	"net/http"
 	"strings"
+	"time"
 )
 
 type discussionEntryRequest struct {
@@ -103,8 +105,7 @@ func (s *Server) handleDiscussionEntries(w http.ResponseWriter, r *http.Request)
 	s.logActivity(actor.StudentPK, actor.Username, activityDiscussionReply, thread.Title)
 	mapped, err := s.discussionEntryJSON(actor, thread, entry)
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to load entry"})
-		return
+		mapped = map[string]any{"id": entry.ID, "threadId": entry.ThreadID, "kind": entry.Kind}
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"entry": mapped})
 }
@@ -188,7 +189,7 @@ func (s *Server) updateDiscussionEntry(w http.ResponseWriter, r *http.Request, a
 	if req.Body != nil {
 		entry.Body = strings.TrimSpace(*req.Body)
 	}
-	if req.Anonymous != nil && !entry.Teacher {
+	if req.Anonymous != nil && !actor.Teacher && !entry.Teacher {
 		entry.Anonymous = *req.Anonymous
 	}
 	if actor.Teacher && req.Restore {
@@ -208,14 +209,32 @@ func (s *Server) updateDiscussionEntry(w http.ResponseWriter, r *http.Request, a
 		return
 	}
 	defer func() { _ = tx.Rollback() }()
-	_, err = tx.Exec(`UPDATE discussion_entries SET body = ?, anonymous = ?, deleted_at = ?, edited_at = ? WHERE id = ?`,
-		entry.Body, discussionBoolInt(entry.Anonymous), entry.DeletedAt, entry.EditedAt, entry.ID)
+	var result sql.Result
+	if actor.Teacher {
+		if req.Restore {
+			result, err = tx.Exec(`UPDATE discussion_entries SET body = ?, anonymous = ?, deleted_at = NULL, edited_at = ? WHERE id = ?`,
+				entry.Body, discussionBoolInt(entry.Anonymous), entry.EditedAt, entry.ID)
+		} else {
+			result, err = tx.Exec(`UPDATE discussion_entries SET body = ?, anonymous = ?, edited_at = ? WHERE id = ?`,
+				entry.Body, discussionBoolInt(entry.Anonymous), entry.EditedAt, entry.ID)
+		}
+	} else {
+		result, err = tx.Exec(`UPDATE discussion_entries SET body = ?, anonymous = ?, edited_at = ?
+			WHERE id = ? AND student_pk = ? AND teacher = 0 AND deleted_at IS NULL`,
+			entry.Body, discussionBoolInt(entry.Anonymous), entry.EditedAt, entry.ID, actor.StudentPK)
+	}
+	if err == nil && !actor.Teacher {
+		if affected, rowsErr := result.RowsAffected(); rowsErr != nil || affected != 1 {
+			writeJSON(w, http.StatusConflict, map[string]string{"error": "entry changed before this edit; reload and try again"})
+			return
+		}
+	}
 	if err == nil {
 		_, err = tx.Exec(`INSERT INTO discussion_revisions(thread_id, entry_id, student_pk, actor_name, teacher, before_json, after_json, created_at)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, thread.ID, entry.ID, nullableDiscussionStudent(actor),
 			actorName, discussionBoolInt(actor.Teacher), before, after, now)
 	}
-	if err == nil {
+	if err == nil && entry.Kind != discussionStaffNote {
 		_, err = tx.Exec(`UPDATE discussion_threads SET last_activity_at = ? WHERE id = ?`, now, thread.ID)
 	}
 	if err != nil {
@@ -262,6 +281,11 @@ func (s *Server) handleDiscussionAccept(w http.ResponseWriter, r *http.Request) 
 	if !decodeDiscussionJSON(w, r, &req) {
 		return
 	}
+	if (thread.AcceptedEntryID == nil && req.EntryID == nil) ||
+		(thread.AcceptedEntryID != nil && req.EntryID != nil && *thread.AcceptedEntryID == *req.EntryID) {
+		writeJSON(w, http.StatusOK, map[string]any{"acceptedEntryId": req.EntryID})
+		return
+	}
 	var answerAuthor int
 	if req.EntryID != nil {
 		entry, err := s.store.DiscussionEntry(*req.EntryID)
@@ -272,8 +296,20 @@ func (s *Server) handleDiscussionAccept(w http.ResponseWriter, r *http.Request) 
 		answerAuthor = entry.StudentPK
 	}
 	now := discussionNow()
-	if _, err := s.store.db.Exec(`UPDATE discussion_threads SET accepted_entry_id = ?, last_activity_at = ? WHERE id = ?`, req.EntryID, now, thread.ID); err != nil {
+	var result sql.Result
+	if req.EntryID == nil {
+		result, err = s.store.db.Exec(`UPDATE discussion_threads SET accepted_entry_id = NULL, last_activity_at = ? WHERE id = ?`, now, thread.ID)
+	} else {
+		result, err = s.store.db.Exec(`UPDATE discussion_threads SET accepted_entry_id = ?, last_activity_at = ? WHERE id = ?
+			AND EXISTS (SELECT 1 FROM discussion_entries e WHERE e.id = ? AND e.thread_id = ? AND e.kind = 'answer' AND e.deleted_at IS NULL)`,
+			req.EntryID, now, thread.ID, req.EntryID, thread.ID)
+	}
+	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to update accepted answer"})
+		return
+	}
+	if affected, err := result.RowsAffected(); err != nil || affected != 1 {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "answer changed before acceptance; reload and try again"})
 		return
 	}
 	thread.AcceptedEntryID = req.EntryID
@@ -291,7 +327,7 @@ func (s *Server) handleDiscussionAccept(w http.ResponseWriter, r *http.Request) 
 			filtered = append(filtered, recipient)
 		}
 	}
-	_ = s.store.notifyThread(thread.ID, 0, kind, filtered...)
+	_ = s.store.notifyThread(thread.ID, time.Now().UTC().UnixNano(), kind, filtered...)
 	writeJSON(w, http.StatusOK, map[string]any{"acceptedEntryId": req.EntryID})
 }
 
@@ -432,9 +468,13 @@ func (s *Server) handleDiscussionThreadState(w http.ResponseWriter, r *http.Requ
 	}
 	if state == "read" {
 		if r.Method == http.MethodPost {
-			s.markDiscussionRead(id, actor.StudentPK)
+			err = s.markDiscussionRead(id, actor.StudentPK)
 		} else {
-			_, _ = s.store.db.Exec(`DELETE FROM discussion_reads WHERE thread_id = ? AND student_pk = ?`, id, actor.StudentPK)
+			_, err = s.store.db.Exec(`DELETE FROM discussion_reads WHERE thread_id = ? AND student_pk = ?`, id, actor.StudentPK)
+		}
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to update read state"})
+			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"unread": r.Method == http.MethodDelete})
 		return
@@ -456,8 +496,9 @@ func (s *Server) handleDiscussionThreadState(w http.ResponseWriter, r *http.Requ
 	writeJSON(w, http.StatusOK, map[string]any{state + "ing": r.Method == http.MethodPost, state + "ed": r.Method == http.MethodPost})
 }
 
-func (s *Server) markDiscussionRead(threadID int64, studentPK int) {
+func (s *Server) markDiscussionRead(threadID int64, studentPK int) error {
 	now := discussionNow()
-	_, _ = s.store.db.Exec(`INSERT INTO discussion_reads(thread_id, student_pk, first_read_at, last_read_at) VALUES (?, ?, ?, ?)
+	_, err := s.store.db.Exec(`INSERT INTO discussion_reads(thread_id, student_pk, first_read_at, last_read_at) VALUES (?, ?, ?, ?)
 		ON CONFLICT(thread_id, student_pk) DO UPDATE SET last_read_at = excluded.last_read_at`, threadID, studentPK, now, now)
+	return err
 }

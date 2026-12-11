@@ -35,7 +35,7 @@ export function Layout({ user, onLogout, courses, selectedCourseKey, onSelectCou
               <span className="font-semibold text-gray-800">Grades Portal</span>
               <div className="flex flex-wrap items-center justify-end gap-2 text-sm sm:gap-3">
                 <CourseSelect courses={courses} value={selectedCourseKey} onChange={onSelectCourse} />
-                {user.username !== 'demo' && <DiscussionNotifications />}
+                {user.username !== 'demo' && <DiscussionNotifications onSelectCourse={onSelectCourse} />}
                 <Link to="/change-password" className="text-gray-600 hover:text-gray-900">Change Password</Link>
                 <span className="hidden text-gray-500 sm:inline">{user.username}</span>
                 <button onClick={onLogout} className="text-red-600 hover:text-red-700 font-medium">Sign Out</button>

@@ -181,7 +181,7 @@ func (s *Server) handleDiscussionVote(w http.ResponseWriter, r *http.Request) {
 	s.logActivity(actor.StudentPK, actor.Username, activityDiscussionVote, thread.Title)
 	mapped, err := s.discussionPollJSON(actor, threadID)
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to load poll"})
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "optionIds": req.OptionIDs})
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"poll": mapped})
@@ -219,7 +219,7 @@ func (s *Server) ensureDiscussionNotifications(actor *discussionActor) {
 		for _, id := range ids {
 			thread, err := s.store.DiscussionThread(id)
 			if err == nil && thread != nil && (!thread.Private || thread.StudentPK == actor.StudentPK) {
-				s.notifyAnnouncement(thread)
+				_ = s.store.notifyThread(thread.ID, 0, "announcement", actor.StudentPK)
 			}
 		}
 	}
@@ -307,6 +307,7 @@ func (s *Server) handleDiscussionNotifications(w http.ResponseWriter, r *http.Re
 			if len(notifications) < 200 {
 				notifications = append(notifications, map[string]any{
 					"id": n.ID, "threadId": n.ThreadID, "entryId": n.EntryID, "kind": n.Kind,
+					"courseYearId": courseYearID, "termId": termID,
 					"readAt": n.ReadAt, "createdAt": n.CreatedAt, "threadTitle": title, "deepLink": discussionDeepLink(n.ThreadID),
 				})
 			}
@@ -383,6 +384,8 @@ func (s *Server) handleDiscussionRevisions(w http.ResponseWriter, r *http.Reques
 		}
 		query += ` AND entry_id = ?`
 		args = append(args, entryID)
+	} else {
+		query += ` AND entry_id IS NULL`
 	}
 	query += ` ORDER BY id DESC LIMIT 200`
 	rows, err := s.store.db.Query(query, args...)

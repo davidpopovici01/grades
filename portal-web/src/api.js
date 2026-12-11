@@ -727,20 +727,14 @@ const feedParams = (filters) => {
     limit: filters.limit,
     kind: filters.type,
   };
-  if (filters.filter === 'deleted') params.includeDeleted = true;
-  else if (filters.filter === 'aging') params.unresolved = true;
+  if (filters.filter === 'deleted') params.deletedOnly = true;
+  else if (filters.filter === 'aging') params.aging = true;
   else if (filters.filter && filters.filter !== 'all') params[filters.filter] = true;
   return params;
 };
 
 export const getDiscussions = (course, filters = {}, admin = false) =>
-  discussionFetch(admin, `/discussions${discussionQuery(course, feedParams(filters))}`).then((data) => {
-    const feed = normalizeDiscussionFeed(data);
-    if (filters.type) feed.threads = feed.threads.filter((thread) => thread.type === filters.type);
-    if (filters.filter === 'deleted') feed.threads = feed.threads.filter((thread) => thread.deleted);
-    if (filters.filter === 'aging') feed.threads = feed.threads.filter((thread) => !thread.acceptedAnswerId && Date.now() - new Date(thread.createdAt).getTime() >= 72 * 60 * 60 * 1000);
-    return feed;
-  });
+  discussionFetch(admin, `/discussions${discussionQuery(course, feedParams(filters))}`).then(normalizeDiscussionFeed);
 
 export const getDiscussion = (course, threadId, admin = false) =>
   discussionFetch(admin, `/discussions/${encodeURIComponent(threadId)}${discussionQuery(course)}`).then(normalizeDiscussionDetail);
