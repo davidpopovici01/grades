@@ -48,7 +48,7 @@ export function DiscussionPoll({ poll, threadId, admin, readOnly, onVote }) {
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h3 id={`poll-${threadId}`} className="font-semibold text-gray-900">Class poll</h3>
-          <p className="mt-1 text-xs text-gray-600">{poll.multipleChoice ? 'Choose one or more answers.' : 'Choose one answer.'} Votes are identified to your teacher; classmates only see permitted totals.</p>
+          <p className="mt-1 text-xs text-gray-600">{poll.multipleChoice ? 'Choose one or more answers.' : 'Choose one answer.'} Your teacher can see how you voted.</p>
         </div>
         <span className="rounded-full bg-violet-100 px-2 py-1 text-xs font-medium text-violet-800">{closed ? 'Closed' : opened ? 'Open' : 'Not open yet'}</span>
       </div>
@@ -67,7 +67,7 @@ export function DiscussionPoll({ poll, threadId, admin, readOnly, onVote }) {
         </fieldset>
       ) : !showResults ? (
         <div className="mt-4 rounded-lg border border-gray-200 bg-white p-4 text-sm text-gray-600">
-          {hasVoted ? 'Your vote was recorded. Results will be available when the teacher’s visibility setting allows.' : !opened ? 'Voting has not opened yet.' : closed ? 'This poll is closed.' : 'Voting is unavailable.'}
+          {hasVoted ? 'Vote recorded. Results are hidden.' : !opened ? 'Voting has not opened yet.' : closed ? 'This poll is closed.' : 'Voting is unavailable.'}
         </div>
       ) : null}
 

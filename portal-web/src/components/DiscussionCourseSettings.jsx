@@ -85,7 +85,6 @@ export function DiscussionCourseSettings({ course, categories, onClose, onChange
           {notice && <p className="rounded-lg bg-green-50 p-3 text-sm text-green-700" role="status">{notice}</p>}
           <section>
             <h3 className="font-semibold text-gray-900">Categories &amp; posting templates</h3>
-            <p className="mt-1 text-sm text-gray-500">Templates help students include the context needed for a useful answer. Approval can be required per category.</p>
             <ul className="mt-3 divide-y divide-gray-100 rounded-lg border border-gray-200">
               {categories.map((item) => <li key={item.id} className="flex flex-wrap items-center gap-3 p-3 text-sm"><button type="button" onClick={() => setCategory({ ...blankCategory, ...item })} className="flex-1 text-left font-medium text-blue-700 hover:underline">{item.name}</button>{item.approvalRequired && <span className="text-xs text-amber-700">Approval required</span>}{item.active === false && <span className="text-xs text-gray-500">Inactive</span>}<button type="button" onClick={async () => { if (window.confirm(`Delete category “${item.name}”?`)) { try { await deleteDiscussionCategory(course, item.id); onChanged(); } catch (err) { setError(discussionError(err)); } } }} className="text-xs text-red-600">Delete</button></li>)}
               {categories.length === 0 && <li className="p-3 text-sm text-gray-500">No categories yet.</li>}
@@ -100,7 +99,7 @@ export function DiscussionCourseSettings({ course, categories, onClose, onChange
           </section>
           <section>
             <h3 className="font-semibold text-gray-900">Temporary posting restrictions</h3>
-            <p className="mt-1 text-sm text-gray-500">Restricted students can still read. The reason and expiry are private to staff.</p>
+            <p className="mt-1 text-sm text-gray-500">Restricted students can still read.</p>
             <form onSubmit={saveRestriction} className="mt-3 grid gap-3 rounded-xl bg-gray-50 p-4 sm:grid-cols-2">
               <label className="text-sm text-gray-700">Student<select value={restriction.studentId} onChange={(event) => setRestriction({ ...restriction, studentId: event.target.value })} required className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2"><option value="">Select student…</option>{students.map((student) => <option key={student.id || student.studentId} value={student.id || student.studentId}>{student.name || student.displayName || `${student.firstName || ''} ${student.lastName || ''}`.trim() || student.username}</option>)}</select></label>
               <label className="text-sm text-gray-700">Expires at<input type="datetime-local" value={localDateTimeValue(restriction.expiresAt)} onChange={(event) => setRestriction({ ...restriction, expiresAt: event.target.value })} required className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2" /></label>

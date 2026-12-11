@@ -24,9 +24,7 @@ export function DiscussionList({ threads, admin, loading, onNew, readOnly }) {
       <DiscussionEmpty
         title="No posts match this view"
         action={!readOnly && <button type="button" onClick={onNew} className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700">Start a discussion</button>}
-      >
-        Try clearing the filters, or ask the first question for this class.
-      </DiscussionEmpty>
+      />
     );
   }
 
