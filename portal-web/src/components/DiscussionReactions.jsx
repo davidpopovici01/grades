@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 const EMOJIS = [
   ['👍', 'Thumbs up'],
@@ -14,11 +14,21 @@ const EMOJIS = [
 export function DiscussionReactions({ thread, admin = false, readOnly = false, onReaction }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState('');
+  const triggerRef = useRef(null);
+  const restoreFocus = useRef(false);
   const reactions = thread.emojiReactions || {};
   const canReact = !admin && !readOnly;
 
+  useEffect(() => {
+    if (!restoreFocus.current || open || busy) return;
+    restoreFocus.current = false;
+    const active = document.activeElement;
+    if (!active || !active.isConnected || active === document.body) triggerRef.current?.focus();
+  }, [open, busy]);
+
   const react = async (emoji) => {
     const active = Boolean(reactions[emoji]?.active);
+    restoreFocus.current = true;
     setBusy(emoji);
     try {
       await onReaction(emoji, !active);
@@ -49,7 +59,7 @@ export function DiscussionReactions({ thread, admin = false, readOnly = false, o
       ))}
       {canReact && (
         <>
-          <button type="button" onClick={() => setOpen((value) => !value)} disabled={Boolean(busy)} aria-label="Add emoji reaction" aria-expanded={open} className="min-h-8 rounded-full border border-gray-200 bg-white px-2.5 py-1 text-sm text-gray-600 hover:bg-gray-50 disabled:opacity-50">React</button>
+          <button ref={triggerRef} type="button" onClick={() => setOpen((value) => !value)} disabled={Boolean(busy)} aria-label="Add emoji reaction" aria-expanded={open} className="min-h-8 rounded-full border border-gray-200 bg-white px-2.5 py-1 text-sm text-gray-600 hover:bg-gray-50 disabled:opacity-50">React</button>
           {open && (
             <div className="absolute left-0 top-9 z-20 flex max-w-64 flex-wrap gap-1 rounded-lg border border-gray-200 bg-white p-2 shadow-lg">
               {EMOJIS.map(([emoji, label]) => (

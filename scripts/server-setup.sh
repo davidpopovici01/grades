@@ -20,7 +20,7 @@ sudo chown -R portal:portal /opt/portal
 # Deploys SSH in as the unprivileged portal user; this rule lets it restart
 # its own service (and nothing else) without a password.
 sudo tee /etc/sudoers.d/portal-deploy > /dev/null << 'EOF'
-portal ALL=(root) NOPASSWD: /usr/bin/systemctl restart portal, /usr/bin/systemctl daemon-reload
+portal ALL=(root) NOPASSWD: /usr/bin/systemctl restart portal, /usr/bin/systemctl daemon-reload, /usr/bin/cp /opt/portal/portal.service /etc/systemd/system/portal.service, /usr/bin/cp /opt/portal/portal.service.prev /etc/systemd/system/portal.service
 EOF
 sudo chmod 440 /etc/sudoers.d/portal-deploy
 sudo visudo -cf /etc/sudoers.d/portal-deploy

@@ -108,6 +108,8 @@ ssh user@server "sudo systemctl enable --now portal"
 
 The unit sets `MemoryMax=1536M` as a safety cap. Test runs and plagiarism checks are serialized through a single-worker queue, so peak usage is one `javac`/`java`/`python3` run (30 s wall / 25 s CPU via `prlimit`; 512 MB address space for Python, 4 GB address space with a 256 MB `-Xmx` heap for Java, which needs the extra virtual space to start) or one JPlag run (`-Xmx384m`) at a time on top of the Go server itself (~60 MB).
 
+Deployments install a changed unit and run `systemctl daemon-reload` before restarting. The sudoers rules permit only service restart, reload, and replacement of this specific unit from `/opt/portal`; the previous installed unit is retained for rollback. On an installation created before these copy rules existed, rerun `server-setup.sh` once to update `/etc/sudoers.d/portal-deploy`. A deployment that cannot install its unit stops and rolls back instead of silently using old settings.
+
 ### Subdomains
 
 Both `grades.mrpopovici.com` and `materials.mrpopovici.com` proxy to the same portal server. The login cookie is domain-wide (`PORTAL_COOKIE_DOMAIN`), so a student who logs in on one subdomain is logged in on the other for the 24-hour session. On the materials host the app lands directly on the Materials page; both hosts expose every page.

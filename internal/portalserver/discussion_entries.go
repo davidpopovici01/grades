@@ -421,6 +421,9 @@ func (s *Server) handleDiscussionReaction(w http.ResponseWriter, r *http.Request
 		entryID, kind = entry.ID, "helpful"
 	} else {
 		thread = s.visibleDiscussionThread(w, actor, id)
+		if thread == nil {
+			return
+		}
 		if r.ContentLength != 0 {
 			var req struct {
 				Emoji string `json:"emoji"`

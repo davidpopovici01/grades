@@ -1159,6 +1159,10 @@ func TestDiscussionTeacherDisplayNameAndEmojiReactions(t *testing.T) {
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("classmate reacted to private thread: %d %s", rec.Code, rec.Body.String())
 	}
+	rec = discussionStudentRequest(t, handler, jane, http.MethodPost, fmt.Sprintf("/api/discussions/%d/reactions", privateID), map[string]any{"emoji": "invalid"})
+	if rec.Code != http.StatusNotFound || !json.Valid(rec.Body.Bytes()) || strings.Contains(rec.Body.String(), "unsupported emoji") {
+		t.Fatalf("rejected private reaction wrote multiple responses: %d %s", rec.Code, rec.Body.String())
+	}
 	outsider := discussionOutsiderCookies(t, server)
 	rec = discussionStudentRequest(t, handler, outsider, http.MethodPost, fmt.Sprintf("/api/discussions/%d/reactions", threadID), map[string]any{"emoji": "👍"})
 	if rec.Code != http.StatusForbidden {
