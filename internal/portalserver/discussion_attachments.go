@@ -18,8 +18,10 @@ import (
 
 const (
 	maxDiscussionImageDimension = 8192
-	maxDiscussionImagePixels    = 40000000
+	maxDiscussionImagePixels    = 16000000
 )
+
+var discussionImageDecodeSlots = make(chan struct{}, 2)
 
 func discussionAttachmentsJSON(actor *discussionActor, attachments []DiscussionAttachment) []map[string]any {
 	out := []map[string]any{}
@@ -75,6 +77,8 @@ func safeDiscussionOriginalName(name string) (string, error) {
 // fresh image, dropping EXIF and other source metadata. Animated GIFs are
 // intentionally flattened to their first frame.
 func reencodeDiscussionImage(sourcePath, destinationDir string, maxBytes int64) (storedName, mime string, size int64, err error) {
+	discussionImageDecodeSlots <- struct{}{}
+	defer func() { <-discussionImageDecodeSlots }()
 	source, err := os.Open(sourcePath)
 	if err != nil {
 		return "", "", 0, err
