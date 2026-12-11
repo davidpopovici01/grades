@@ -926,6 +926,27 @@ func (s *Store) discussionCounts(threadID int64, studentPK int) (map[string]any,
 		return nil, err
 	}
 	out["meToo"] = reacted > 0
+	emojiReactions := map[string]any{}
+	rows, err := s.db.Query(`SELECT kind, COUNT(*), SUM(CASE WHEN student_pk = ? THEN 1 ELSE 0 END)
+		FROM discussion_reactions WHERE thread_id = ? AND entry_id = 0 AND kind LIKE 'emoji:%'
+		GROUP BY kind ORDER BY kind`, studentPK, threadID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var kind string
+		var count, active int
+		if err := rows.Scan(&kind, &count, &active); err != nil {
+			return nil, err
+		}
+		emoji := strings.TrimPrefix(kind, "emoji:")
+		emojiReactions[emoji] = map[string]any{"count": count, "active": active > 0}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	out["emojiReactions"] = emojiReactions
 	return out, nil
 }
 

@@ -38,4 +38,4 @@ Notes:
 
 ## Deploying
 
-`./scripts/deploy.sh` builds the frontend + portal binary and deploys to the VPS over SSH as the unprivileged `portal` user, with an atomic binary swap and automatic rollback on health-check failure. It runs automatically on every merge to `master` and can still be run manually.
+`./scripts/deploy.sh` builds the frontend + portal binary and deploys to the VPS over SSH as the unprivileged `portal` user, with an atomic binary swap and automatic rollback on health-check failure. It also installs changed service units and reloads systemd through narrowly scoped sudoers rules, retaining the previous unit for rollback. It runs automatically on every merge to `master` and can still be run manually.

@@ -26,6 +26,7 @@ func main() {
 		JPlagJar:        getEnv("PORTAL_JPLAG_JAR", "/opt/portal/lib/jplag.jar"),
 		TeacherToken:    getTeacherToken(),
 		DemoPassword:    getDemoPassword(),
+		TeacherName:     getEnv("PORTAL_TEACHER_NAME", "Teacher"),
 	}
 
 	secret := getJWTSecret()

@@ -4,17 +4,17 @@ set -e
 # Deploys the portal to the production VPS.
 #
 # Runs over SSH as the unprivileged "portal" user, not root: it can only
-# write under /opt/portal and restart the service through the narrow sudoers
-# rule installed by scripts/server-setup.sh.
+# write under /opt/portal and use the specific service-management commands
+# allowed by the narrow sudoers rule installed by scripts/server-setup.sh.
 #
 # The binary and the frontend assets switch as one release: both upload next
 # to the live versions and swap in a single step, keeping .prev copies. If the
 # restart fails or the post-deploy health check does not pass, both are
 # rolled back automatically.
 #
-# portal.service is only copied to /opt/portal as a reference; installing a
-# changed unit into /etc/systemd requires root and is a manual step (the
-# script warns when they drift).
+# portal.service changes are installed through a narrow sudoers rule. The
+# previous installed unit is retained for rollback, and systemd reloads before
+# restart when the unit changes.
 #
 # Env overrides: SERVER, REMOTE_DIR, HEALTH_URL.
 
@@ -35,6 +35,7 @@ rollback() {
     ssh "${SERVER}" "cd ${REMOTE_DIR} && \
         if [ -f portal.prev ]; then mv portal.prev portal; elif [ ! -f portal.new ]; then rm -f portal; fi && \
         if [ -d static.prev ]; then rm -rf static && mv static.prev static; elif [ ! -d static.new ]; then rm -rf static; fi && \
+        if [ -f portal.service.prev ]; then sudo cp portal.service.prev /etc/systemd/system/portal.service && sudo systemctl daemon-reload; fi && \
         sudo systemctl restart portal" || true
 }
 
@@ -56,6 +57,21 @@ if ssh "${SERVER}" "set -e; cd ${REMOTE_DIR}; \
 else
     status=$?
     echo "Activation failed."
+    rollback
+    exit "${status}"
+fi
+
+echo "Updating service unit if needed..."
+if ssh "${SERVER}" "set -e; cd ${REMOTE_DIR}; \
+    if ! cmp -s portal.service /etc/systemd/system/portal.service; then \
+        cp /etc/systemd/system/portal.service portal.service.prev; \
+        sudo cp /opt/portal/portal.service /etc/systemd/system/portal.service; \
+        sudo systemctl daemon-reload; \
+    fi"; then
+    :
+else
+    status=$?
+    echo "Service unit update failed."
     rollback
     exit "${status}"
 fi
@@ -84,13 +100,6 @@ if [ "${healthy}" != "1" ]; then
     echo "Health check failed."
     rollback
     exit 1
-fi
-
-if ! ssh "${SERVER}" "cmp -s ${REMOTE_DIR}/portal.service /etc/systemd/system/portal.service"; then
-    echo ""
-    echo "NOTE: portal.service differs from the installed systemd unit."
-    echo "Review /opt/portal/portal.service on the server, then install it with:"
-    echo "  sudo cp /opt/portal/portal.service /etc/systemd/system/portal.service && sudo systemctl daemon-reload"
 fi
 
 echo "Deployed successfully: $(curl -fsS "${HEALTH_URL}")"

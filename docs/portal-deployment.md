@@ -96,6 +96,7 @@ ssh user@server "sudo systemctl enable --now portal"
 | `PORTAL_DB_PATH` | `/opt/portal/grades-portal.db` | SQLite store (created by the server) |
 | `PORTAL_JWT_SECRET_FILE` | `/opt/portal/.jwt-secret` | signs student session cookies |
 | `PORTAL_TEACHER_TOKEN_FILE` | `/opt/portal/.teacher-token` | admin bearer token |
+| `PORTAL_TEACHER_NAME` | `Mr Popovici` | teacher display name in discussions; `Teacher` if unset |
 | `PORTAL_COOKIE_SECURE` | `true` | HTTPS-only cookies |
 | `PORTAL_COOKIE_DOMAIN` | `mrpopovici.com` | shares the session cookie with sibling subdomains (e.g. materials.*); empty = host-only |
 | `PORTAL_RATE_LIMIT` | `300` | requests per minute per IP (`0` disables) |
@@ -106,6 +107,8 @@ ssh user@server "sudo systemctl enable --now portal"
 | `PORTAL_DEMO_PASSWORD` | *(commented out)* | optional password for the read-only demo student account |
 
 The unit sets `MemoryMax=1536M` as a safety cap. Test runs and plagiarism checks are serialized through a single-worker queue, so peak usage is one `javac`/`java`/`python3` run (30 s wall / 25 s CPU via `prlimit`; 512 MB address space for Python, 4 GB address space with a 256 MB `-Xmx` heap for Java, which needs the extra virtual space to start) or one JPlag run (`-Xmx384m`) at a time on top of the Go server itself (~60 MB).
+
+Deployments install a changed unit and run `systemctl daemon-reload` before restarting. The sudoers rules permit only service restart, reload, and replacement of this specific unit from `/opt/portal`; the previous installed unit is retained for rollback. On an installation created before these copy rules existed, rerun `server-setup.sh` once to update `/etc/sudoers.d/portal-deploy`. A deployment that cannot install its unit stops and rolls back instead of silently using old settings.
 
 ### Subdomains
 

@@ -782,7 +782,10 @@ export const markDiscussionRead = (threadId) =>
   apiFetch(`/discussions/${encodeURIComponent(threadId)}/read`, { method: 'POST' });
 
 export const setDiscussionReaction = (threadId, reaction, active) =>
-  apiFetch(`/discussions/${encodeURIComponent(threadId)}/reactions`, { method: active ? 'POST' : 'DELETE' });
+  apiFetch(`/discussions/${encodeURIComponent(threadId)}/reactions`, {
+    method: active ? 'POST' : 'DELETE',
+    ...(reaction !== 'meToo' ? { body: JSON.stringify({ emoji: reaction }) } : {}),
+  });
 
 export const createDiscussionEntry = (course, body, admin = false) =>
   discussionFetch(admin, `/discussion-entries${discussionQuery(course)}`, jsonOptions('POST', body));
