@@ -322,7 +322,7 @@ grades system repair apply
 
 ## Student Portal
 
-Students can view their grades in a web portal. The portal runs as a small Go server with a React frontend; the CLI pushes snapshots to it:
+Students can view their grades, participate in class Q&A, answer polls, and download materials in a web portal. Discussions support questions, statements, teacher announcements, answers, comments, images, classmate-only anonymity, private teacher questions, moderation, notifications, and participation reports. The portal runs as a small Go server with a React frontend; the CLI pushes grade and roster snapshots to it:
 
 ```powershell
 grades web accounts init

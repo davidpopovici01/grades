@@ -86,6 +86,18 @@ func newSubmissionsTestServer(t *testing.T) (*Server, http.Handler, []*http.Cook
 // studentCookies mints a session cookie without a login round trip.
 func studentCookies(t *testing.T, server *Server, studentID int, username string) []*http.Cookie {
 	t.Helper()
+	account, err := server.store.GetAccountByStudentID(studentID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if account == nil {
+		if err := upsertAccount(server.store.db, portalauth.Account{
+			StudentID: studentID, Username: username, PasswordSalt: "salt", PasswordHash: "hash",
+			PasswordChangedAt: time.Now().UTC().Format(time.RFC3339),
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
 	token, err := server.jwt.Sign(studentID, username, tokenDuration)
 	if err != nil {
 		t.Fatal(err)

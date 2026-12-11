@@ -12,3 +12,31 @@ body {
 #root {
   min-height: 100vh;
 }
+
+@layer base {
+  button, a, input, select, textarea {
+    @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1;
+  }
+}
+
+@layer components {
+  .markdown-body > :first-child { @apply mt-0; }
+  .markdown-body > :last-child { @apply mb-0; }
+  .markdown-body p { @apply my-3; }
+  .markdown-body h1, .markdown-body h2, .markdown-body h3 { @apply mb-2 mt-5 font-semibold text-gray-900; }
+  .markdown-body h1 { @apply text-xl; }
+  .markdown-body h2 { @apply text-lg; }
+  .markdown-body h3 { @apply text-base; }
+  .markdown-body ul { @apply my-3 list-disc pl-6; }
+  .markdown-body ol { @apply my-3 list-decimal pl-6; }
+  .markdown-body li { @apply my-1; }
+  .markdown-body a { @apply text-blue-700 underline underline-offset-2; }
+  .markdown-body blockquote { @apply my-3 border-l-4 border-gray-300 pl-4 italic text-gray-600; }
+  .markdown-body code { @apply rounded bg-gray-100 px-1.5 py-0.5 font-mono text-[0.85em] text-pink-800; }
+  .markdown-body pre { @apply my-3 overflow-x-auto rounded-lg bg-gray-900 p-4 text-gray-100; }
+  .markdown-body pre code { @apply bg-transparent p-0 text-inherit; }
+  .markdown-body table { @apply my-3 block max-w-full overflow-x-auto border-collapse; }
+  .markdown-body th, .markdown-body td { @apply border border-gray-300 px-3 py-1.5 text-left; }
+  .markdown-body th { @apply bg-gray-50 font-semibold; }
+  .markdown-body hr { @apply my-5 border-gray-200; }
+}

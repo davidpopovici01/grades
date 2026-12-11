@@ -12,7 +12,7 @@ echo "=== Setting up $DOMAIN portal ==="
 # rule below only allows restarting its own service.
 sudo useradd -r -m -s /bin/bash portal 2>/dev/null || true
 sudo usermod -s /bin/bash portal
-sudo mkdir -p /home/portal/.ssh /opt/portal/static /opt/portal/materials /opt/portal/submissions /opt/portal/lib
+sudo mkdir -p /home/portal/.ssh /opt/portal/static /opt/portal/materials /opt/portal/discussions /opt/portal/submissions /opt/portal/lib
 sudo chmod 700 /home/portal/.ssh
 sudo chown -R portal:portal /home/portal
 sudo chown -R portal:portal /opt/portal

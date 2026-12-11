@@ -1,5 +1,6 @@
 import { Link, useLocation } from 'react-router-dom';
 import { CourseSelect } from './CourseSelect';
+import { DiscussionNotifications } from './DiscussionNotifications';
 
 // portalHosts returns the canonical URLs of the two subdomains, or null on
 // unrecognized hosts (local dev, custom domains) so links stay same-origin.
@@ -18,66 +19,39 @@ export function Layout({ user, onLogout, courses, selectedCourseKey, onSelectCou
   const location = useLocation();
   const hosts = portalHosts();
   const onMaterialsHost = window.location.hostname.startsWith('materials.');
+  const discussionPage = location.pathname.startsWith('/discussion');
 
   const navClass = (active) =>
-    `px-3 py-1 rounded-md transition ${
+    `whitespace-nowrap px-3 py-1.5 rounded-md transition ${
       active ? 'bg-blue-50 text-blue-700 font-medium' : 'text-gray-600 hover:text-gray-900'
     }`;
 
   return (
     <div className="min-h-screen bg-gray-50">
       {user && (
-        <nav className="bg-white shadow-sm border-b border-gray-200">
-          <div className="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between">
-            <div className="flex items-center gap-6">
+        <nav className="bg-white shadow-sm border-b border-gray-200" aria-label="Student portal">
+          <div className={`${discussionPage ? 'max-w-7xl' : 'max-w-5xl'} mx-auto px-4 py-3`}>
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <span className="font-semibold text-gray-800">Grades Portal</span>
-              <div className="flex gap-4 text-sm">
-                {onMaterialsHost && hosts ? (
-                  <a href={hosts.grades} className={navClass(false)}>
-                    Grades
-                  </a>
-                ) : (
-                  <Link to="/" className={navClass(location.pathname === '/')}>
-                    Grades
-                  </Link>
-                )}
-                <Link to="/what-if" className={navClass(location.pathname === '/what-if')}>
-                  What-If
-                </Link>
-                <Link to="/submissions" className={navClass(location.pathname === '/submissions')}>
-                  Submissions
-                </Link>
-                {!onMaterialsHost && hosts ? (
-                  <a href={`${hosts.materials}/materials`} className={navClass(false)}>
-                    Materials
-                  </a>
-                ) : (
-                  <Link to="/materials" className={navClass(location.pathname === '/materials')}>
-                    Materials
-                  </Link>
-                )}
+              <div className="flex flex-wrap items-center justify-end gap-2 text-sm sm:gap-3">
+                <CourseSelect courses={courses} value={selectedCourseKey} onChange={onSelectCourse} />
+                {user.username !== 'demo' && <DiscussionNotifications onSelectCourse={onSelectCourse} />}
+                <Link to="/change-password" className="text-gray-600 hover:text-gray-900">Change Password</Link>
+                <span className="hidden text-gray-500 sm:inline">{user.username}</span>
+                <button onClick={onLogout} className="text-red-600 hover:text-red-700 font-medium">Sign Out</button>
               </div>
             </div>
-            <div className="flex items-center gap-3 text-sm">
-              <CourseSelect courses={courses} value={selectedCourseKey} onChange={onSelectCourse} />
-              <Link
-                to="/change-password"
-                className="text-gray-600 hover:text-gray-900"
-              >
-                Change Password
-              </Link>
-              <span className="text-gray-500">{user.username}</span>
-              <button
-                onClick={onLogout}
-                className="text-red-600 hover:text-red-700 font-medium"
-              >
-                Sign Out
-              </button>
+            <div className="mt-2 flex gap-1 overflow-x-auto pb-1 text-sm sm:gap-2">
+              {onMaterialsHost && hosts ? <a href={hosts.grades} className={navClass(false)}>Grades</a> : <Link to="/" className={navClass(location.pathname === '/')}>Grades</Link>}
+              <Link to="/what-if" className={navClass(location.pathname === '/what-if')}>What-If</Link>
+              <Link to="/submissions" className={navClass(location.pathname === '/submissions')}>Submissions</Link>
+              <Link to="/discussion" className={navClass(discussionPage)}>Class Q&amp;A</Link>
+              {!onMaterialsHost && hosts ? <a href={`${hosts.materials}/materials`} className={navClass(false)}>Materials</a> : <Link to="/materials" className={navClass(location.pathname === '/materials')}>Materials</Link>}
             </div>
           </div>
         </nav>
       )}
-      <main className="max-w-5xl mx-auto px-4 py-6">
+      <main className={`${discussionPage ? 'max-w-7xl sm:px-6' : 'max-w-5xl'} mx-auto px-4 py-6`}>
         {children}
       </main>
     </div>

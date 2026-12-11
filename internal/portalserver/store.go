@@ -13,7 +13,8 @@ import (
 
 // Store manages the SQLite-backed published portal data.
 type Store struct {
-	db *sql.DB
+	db            *sql.DB
+	discussionDir string
 }
 
 // NewStore opens or creates the published portal database.
@@ -178,7 +179,10 @@ func (s *Store) migrate() error {
 		return err
 	}
 	// Databases created before activity tracking existed need the column added.
-	return s.addColumnIfMissing("published_accounts", "last_seen_at", `TEXT`)
+	if err := s.addColumnIfMissing("published_accounts", "last_seen_at", `TEXT`); err != nil {
+		return err
+	}
+	return s.migrateDiscussions()
 }
 
 // addColumnIfMissing adds a column to a table when it does not exist yet.
@@ -298,6 +302,18 @@ var studentIDKeyedTables = []struct {
 	{"sub_submissions", "student_pk"},
 	{"sub_plag_pairs", "student_a"},
 	{"sub_plag_pairs", "student_b"},
+	{"activity_events", "student_pk"},
+	{"discussion_threads", "student_pk"},
+	{"discussion_entries", "student_pk"},
+	{"discussion_aliases", "student_pk"},
+	{"discussion_revisions", "student_pk"},
+	{"discussion_reads", "student_pk"},
+	{"discussion_follows", "student_pk"},
+	{"discussion_bookmarks", "student_pk"},
+	{"discussion_reactions", "student_pk"},
+	{"discussion_notifications", "recipient_student_pk"},
+	{"discussion_restrictions", "student_pk"},
+	{"discussion_poll_votes", "student_pk"},
 }
 
 // remapStudentIDs renumbers server-side student IDs to the publisher's current
@@ -345,7 +361,20 @@ func remapStudentIDs(db dbtx, idMap []PortalIDMapping) error {
 	}
 
 	for _, id := range orphans {
+		detachedID := -id - studentIDRemapOffset
+		for _, ref := range studentIDKeyedTables {
+			if ref.table == "published_accounts" || ref.table == "published_students" {
+				continue
+			}
+			if _, err := db.Exec(fmt.Sprintf(`UPDATE %s SET %s = ? WHERE %s = ?`, ref.table, ref.column, ref.column),
+				detachedID, id); err != nil {
+				return err
+			}
+		}
 		if _, err := db.Exec(`DELETE FROM published_accounts WHERE student_pk = ?`, id); err != nil {
+			return err
+		}
+		if _, err := db.Exec(`DELETE FROM published_students WHERE student_pk = ?`, id); err != nil {
 			return err
 		}
 	}
@@ -538,21 +567,56 @@ func (s *Store) ListCourses() ([]CourseInfo, error) {
 	return courses, rows.Err()
 }
 
-// DeleteCourse removes a published course and all its student snapshots.
+// DeleteCourse removes a published course, its discussion history, and all
+// student snapshots. Discussion files are removed only after the transaction
+// commits, so a failed deletion never strands database references.
 func (s *Store) DeleteCourse(courseYearID, termID int) error {
 	tx, err := s.db.Begin()
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-
+	attachments, err := discussionAttachmentNamesForCourse(tx, courseYearID, termID)
+	if err != nil {
+		return err
+	}
+	rows, err := tx.Query(`SELECT stored_name FROM discussion_pending_unlinks WHERE course_year_id = ? AND term_id = ?`, courseYearID, termID)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			rows.Close()
+			return err
+		}
+		attachments = append(attachments, name)
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
+	for _, name := range attachments {
+		if _, err := tx.Exec(`INSERT INTO discussion_pending_unlinks(stored_name, course_year_id, term_id, created_at)
+			VALUES (?, ?, ?, ?) ON CONFLICT(stored_name) DO NOTHING`, name, courseYearID, termID, discussionNow()); err != nil {
+			return err
+		}
+	}
+	if err := deleteDiscussionCourse(tx, courseYearID, termID); err != nil {
+		return err
+	}
 	if _, err := tx.Exec(`DELETE FROM published_students WHERE course_year_id = ? AND term_id = ?`, courseYearID, termID); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(`DELETE FROM published_courses WHERE course_year_id = ? AND term_id = ?`, courseYearID, termID); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	if err := removeDiscussionFiles(s.db, s.discussionDir, attachments); err != nil {
+		fmt.Printf("discussion file cleanup for course %d/%d will be retried: %v\n", courseYearID, termID, err)
+	}
+	return nil
 }
 
 // SnapshotRow is one student's raw snapshot JSON for server-side parsing.

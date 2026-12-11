@@ -100,6 +100,7 @@ ssh user@server "sudo systemctl enable --now portal"
 | `PORTAL_COOKIE_DOMAIN` | `mrpopovici.com` | shares the session cookie with sibling subdomains (e.g. materials.*); empty = host-only |
 | `PORTAL_RATE_LIMIT` | `300` | requests per minute per IP (`0` disables) |
 | `PORTAL_MATERIALS_DIR` | `/opt/portal/materials` | where per-class uploaded documents are stored |
+| `PORTAL_DISCUSSION_DIR` | `/opt/portal/discussions` | private discussion images, outside the static site |
 | `PORTAL_SUBMISSIONS_DIR` | `/opt/portal/submissions` | student code submissions, test harnesses, and run workspaces |
 | `PORTAL_JPLAG_JAR` | `/opt/portal/lib/jplag.jar` | JPlag jar used for plagiarism detection |
 | `PORTAL_DEMO_PASSWORD` | *(commented out)* | optional password for the read-only demo student account |
@@ -210,6 +211,18 @@ The server counts the `PASS:`/`FAIL:` lines. You can select multiple harness fil
 The **Diff Check** is a built-in pure-Go alternative (no Java or jar needed) that compares near-verbatim copying: identical lines count in full, and lines copied with small in-line edits earn partial credit proportional to their character-level similarity (a pair of lines counts as an edited copy only above 50% character similarity). Blank lines and base-code lines carry no weight, and binary files are skipped. It runs in milliseconds for every assignment type — including "Other files", where JPlag is unavailable. Memory stays bounded regardless of upload sizes: files beyond 1 MB (or beyond a 4 MB per-submission budget) are streamed into shared-line counts and scored without a line-by-line alignment, and the pair view shows a notice instead of rows for them. Clicking a pair in its similarity table opens a side-by-side line diff with the differing characters of edited lines highlighted.
 
 Requirements on the server (installed by `server-setup.sh`): a JDK (Java 25+ for JPlag 6.3; student submission testing itself works with any modern JDK), `python3`, and the JPlag jar at `/opt/portal/lib/jplag.jar`. If any are missing, submissions still work — test runs are marked `unavailable` and the plagiarism UI reports what's missing. The diff check engine has no external dependencies and always works.
+
+### Class discussions
+
+The student **Discussion** page provides course-scoped questions, statements, teacher announcements, answers, comments, polls, images, search, filters, bookmarks, follows, and in-app notifications. The teacher interface is at `/admin/discussion`, with moderation and participation statistics at `/admin/discussion/stats`.
+
+Students may post under their names or **anonymously to classmates**. The server always retains the real author and always reveals it to the teacher; there is no anonymous-to-teacher mode. Pseudonyms are stable only within a thread. **Private to teacher** posts are visible only to the author and teacher. Student API responses omit real anonymous identities, staff-only notes, and moderation details. Removing a student from a published roster revokes their course access but preserves their historical contributions for the teacher. Deleting a course removes its discussion rows and uploaded images.
+
+The teacher can create categories and question templates, schedule or pin announcements, accept or endorse answers, lock/hide/soft-delete/restore content, link duplicates, review revisions, approve or decline pending posts, add staff-only notes, and set temporary posting restrictions. Teacher reports include contribution counts, accepted answers, endorsements, helpful reactions, poll participation, response/resolution times, and nonparticipants, with date/category filters and CSV export. Students see only their own totals. These statistics are not automatically gradebook scores.
+
+Discussion images require alt text and are limited by the server to 10 MB each and eight per contribution. JPEG, PNG, and GIF content is decoded and re-encoded to remove metadata such as EXIF; SVG and other active content are rejected. Images use random server-side names under `/opt/portal/discussions`, outside the public static directory, and are served only after enrollment, private-thread ownership, or teacher authorization checks. Configure the location with `PORTAL_DISCUSSION_DIR=/opt/portal/discussions`; create the directory as the unprivileged `portal` user if it is not already present.
+
+Discussion notifications are polled in the browser and are **not email**. Poll votes and anonymous contributions remain identified in teacher-only data. No discussion content, votes, or images are sent to third-party AI or analytics services.
 
 ### Demo account
 

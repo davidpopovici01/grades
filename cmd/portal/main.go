@@ -22,6 +22,7 @@ func main() {
 		RateLimitPerMin: getEnvInt("PORTAL_RATE_LIMIT", 300),
 		MaterialsDir:    getEnv("PORTAL_MATERIALS_DIR", "./materials"),
 		SubmissionsDir:  getEnv("PORTAL_SUBMISSIONS_DIR", "./submissions"),
+		DiscussionDir:   getEnv("PORTAL_DISCUSSION_DIR", "./discussions"),
 		JPlagJar:        getEnv("PORTAL_JPLAG_JAR", "/opt/portal/lib/jplag.jar"),
 		TeacherToken:    getTeacherToken(),
 		DemoPassword:    getDemoPassword(),

@@ -299,13 +299,14 @@ func (s *Server) clearDemo() error {
 
 // ClearDemo removes every demo row.
 func (s *Store) ClearDemo() error {
+	if err := s.DeleteCourse(demoCourseYearID, demoTermID); err != nil {
+		return err
+	}
 	statements := []struct {
 		query string
 		args  []any
 	}{
 		{`DELETE FROM published_accounts WHERE student_pk = ?`, []any{demoStudentID}},
-		{`DELETE FROM published_students WHERE student_pk = ?`, []any{demoStudentID}},
-		{`DELETE FROM published_courses WHERE course_year_id = ? AND term_id = ?`, []any{demoCourseYearID, demoTermID}},
 		{`DELETE FROM sub_assignments WHERE course_year_id = ? AND term_id = ?`, []any{demoCourseYearID, demoTermID}},
 	}
 	for _, stmt := range statements {
