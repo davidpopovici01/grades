@@ -1,18 +1,29 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"log"
 	"net/http"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
+	"time"
 
 	"github.com/davidpopovici01/grades/internal/portalserver"
 )
 
 // main loads the portal configuration and starts the HTTP server.
 func main() {
+	if err := run(); err != nil {
+		log.Fatalf("Server error: %v", err)
+	}
+}
+
+func run() error {
 	cfg := portalserver.Config{
 		StaticDir:       getEnv("PORTAL_STATIC_DIR", "./static"),
 		DBPath:          getEnv("PORTAL_DB_PATH", filepath.Join(os.TempDir(), "grades-portal.db")),
@@ -27,19 +38,26 @@ func main() {
 		TeacherToken:    getTeacherToken(),
 		DemoPassword:    getDemoPassword(),
 		TeacherName:     getEnv("PORTAL_TEACHER_NAME", "Teacher"),
+		NtfyURL:         getEnv("PORTAL_NTFY_URL", ""),
+		NtfyToken:       getNtfyToken(),
+		PublicURL:       getEnv("PORTAL_PUBLIC_URL", ""),
 	}
 
 	secret := getJWTSecret()
 	if secret == nil {
-		log.Fatal("PORTAL_JWT_SECRET or PORTAL_JWT_SECRET_FILE must be set")
+		return errors.New("PORTAL_JWT_SECRET or PORTAL_JWT_SECRET_FILE must be set")
 	}
 	cfg.JWTSecret = secret
 
 	server, err := portalserver.NewServer(cfg)
 	if err != nil {
-		log.Fatalf("Failed to create server: %v", err)
+		return err
 	}
-	defer server.Close()
+	defer func() {
+		if err := server.Close(); err != nil {
+			log.Printf("Portal shutdown: %v", err)
+		}
+	}()
 
 	log.Printf("Portal server starting on %s (version %s)", cfg.Addr, portalserver.Version)
 	log.Printf("Static dir: %s", cfg.StaticDir)
@@ -47,8 +65,30 @@ func main() {
 		log.Println("Warning: PORTAL_TEACHER_TOKEN not set; admin endpoints are disabled")
 	}
 
-	if err := http.ListenAndServe(cfg.Addr, server.Handler()); err != nil {
-		log.Fatalf("Server error: %v", err)
+	httpServer := &http.Server{Addr: cfg.Addr, Handler: server.Handler(), ReadHeaderTimeout: 10 * time.Second}
+	signalContext, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	serveErrors := make(chan error, 1)
+	go func() { serveErrors <- httpServer.ListenAndServe() }()
+
+	select {
+	case err := <-serveErrors:
+		if errors.Is(err, http.ErrServerClosed) {
+			return nil
+		}
+		return err
+	case <-signalContext.Done():
+		shutdownContext, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if err := httpServer.Shutdown(shutdownContext); err != nil {
+			_ = httpServer.Close()
+			<-serveErrors
+			return err
+		}
+		if err := <-serveErrors; !errors.Is(err, http.ErrServerClosed) {
+			return err
+		}
+		return nil
 	}
 }
 
@@ -104,6 +144,21 @@ func getTeacherToken() string {
 		data, err := os.ReadFile(path)
 		if err != nil {
 			log.Printf("Warning: cannot read teacher token file: %v", err)
+			return ""
+		}
+		return strings.TrimSpace(string(data))
+	}
+	return ""
+}
+
+func getNtfyToken() string {
+	if v := os.Getenv("PORTAL_NTFY_TOKEN"); v != "" {
+		return strings.TrimSpace(v)
+	}
+	if path := os.Getenv("PORTAL_NTFY_TOKEN_FILE"); path != "" {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			log.Printf("Warning: cannot read ntfy token file: %v", err)
 			return ""
 		}
 		return strings.TrimSpace(string(data))

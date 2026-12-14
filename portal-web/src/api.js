@@ -58,6 +58,18 @@ export const adminListCourses = () =>
 export const adminActivity = (limit = 100) =>
   adminFetch(`/admin/activity?limit=${limit}`);
 
+export const getAdminNotifications = () =>
+  adminFetch('/admin/notifications').then((data) => ({
+    notifications: Array.isArray(data?.notifications) ? data.notifications : [],
+    unreadCount: Number(data?.unreadCount ?? 0),
+  }));
+
+export const markAdminNotificationRead = (notificationId) =>
+  adminFetch(`/admin/notifications/${encodeURIComponent(notificationId)}`, { method: 'POST' });
+
+export const markAllAdminNotificationsRead = () =>
+  adminFetch('/admin/notifications', { method: 'POST' });
+
 export const adminListStudents = (courseYearId, termId) =>
   adminFetch(`/admin/courses/${courseYearId}/${termId}/students`);
 

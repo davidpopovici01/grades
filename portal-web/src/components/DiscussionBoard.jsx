@@ -47,9 +47,8 @@ export function DiscussionBoard({ course, admin = false, readOnly = false, accou
       setCursor('');
       setCursorHistory([]);
       setNotice('');
-      if (threadId) navigate(basePath);
     }
-  }, [courseIdentity, threadId, navigate, basePath]);
+  }, [courseIdentity]);
   const changeFilters = (next) => {
     setFilters(next);
     setCursor('');

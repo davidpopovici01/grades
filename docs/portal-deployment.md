@@ -104,6 +104,9 @@ ssh user@server "sudo systemctl enable --now portal"
 | `PORTAL_DISCUSSION_DIR` | `/opt/portal/discussions` | private discussion images, outside the static site |
 | `PORTAL_SUBMISSIONS_DIR` | `/opt/portal/submissions` | student code submissions, test harnesses, and run workspaces |
 | `PORTAL_JPLAG_JAR` | `/opt/portal/lib/jplag.jar` | JPlag jar used for plagiarism detection |
+| `PORTAL_NTFY_URL` | *(commented out)* | optional full ntfy publish URL, including the topic |
+| `PORTAL_NTFY_TOKEN_FILE` | *(commented out)* | optional bearer token for a protected/self-hosted ntfy topic |
+| `PORTAL_PUBLIC_URL` | *(commented out)* | optional canonical portal origin for ntfy click links |
 | `PORTAL_DEMO_PASSWORD` | *(commented out)* | optional password for the read-only demo student account |
 
 The unit sets `MemoryMax=1536M` as a safety cap. Test runs and plagiarism checks are serialized through a single-worker queue, so peak usage is one `javac`/`java`/`python3` run (30 s wall / 25 s CPU via `prlimit`; 512 MB address space for Python, 4 GB address space with a 256 MB `-Xmx` heap for Java, which needs the extra virtual space to start) or one JPlag run (`-Xmx384m`) at a time on top of the Go server itself (~60 MB).
@@ -226,6 +229,21 @@ The teacher can create categories and question templates, schedule or pin announ
 Discussion images require alt text and are limited by the server to 10 MB each and eight per contribution. JPEG, PNG, and GIF content is decoded and re-encoded to remove metadata such as EXIF; SVG and other active content are rejected. Images use random server-side names under `/opt/portal/discussions`, outside the public static directory, and are served only after enrollment, private-thread ownership, or teacher authorization checks. Configure the location with `PORTAL_DISCUSSION_DIR=/opt/portal/discussions`; create the directory as the unprivileged `portal` user if it is not already present.
 
 Discussion notifications are polled in the browser and are **not email**. Poll votes and anonymous contributions remain identified in teacher-only data. No discussion content, votes, or images are sent to third-party AI or analytics services.
+
+#### Admin question alerts
+
+Every committed student-authored question creates one persistent teacher notification, including private and approval-pending questions. Teacher posts, statements, polls, and announcements do not create admin alerts. The teacher API supports `GET /api/admin/notifications` (newest history plus total unread count), `POST /api/admin/notifications/{id}` (read one), and `POST /api/admin/notifications` (read all). Deleting a course also deletes its admin notification history.
+
+Optional ntfy delivery provides phone/desktop alerts when the admin page is closed; it is not needed for the in-app history. Set these unit variables and restart the service:
+
+```ini
+Environment="PORTAL_NTFY_URL=https://ntfy.sh/replace-with-a-long-random-topic"
+Environment="PORTAL_PUBLIC_URL=https://grades.example.com"
+```
+
+For a protected hosted topic or a self-hosted server, use its full publish URL (for example `https://ntfy.example.com/teacher-alerts`) and set either `PORTAL_NTFY_TOKEN` or `PORTAL_NTFY_TOKEN_FILE=/opt/portal/.ntfy-token`. The inline token takes precedence. Keep a token file readable only by the `portal` user (`chmod 600`, owned by `portal`). Configure self-hosted access control to deny anonymous publishing/reading as appropriate; do not commit a real topic or token.
+
+Alerts contain only `New question in <course name>`; they never contain the student identity, question title/body, or images. `PORTAL_PUBLIC_URL` is an HTTP(S) origin and adds a click link to `/admin/discussion/{threadId}`. Publishing is asynchronous and bounded, with HTTP timeouts and limited retries for temporary failures. A full queue, ntfy outage, or invalid delivery response is logged without failing or rolling back the student's question. Shutdown briefly drains queued alerts; any alerts that cannot be delivered within that window are logged as discarded.
 
 ### Demo account
 

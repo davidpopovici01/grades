@@ -31,6 +31,7 @@ func discussionAttachmentNamesForCourse(db dbtx, courseYearID, termID int) ([]st
 func deleteDiscussionCourse(tx *sql.Tx, courseYearID, termID int) error {
 	courseThreads := `SELECT id FROM discussion_threads WHERE course_year_id = ? AND term_id = ?`
 	statements := []string{
+		`DELETE FROM admin_notifications WHERE thread_id IN (` + courseThreads + `)`,
 		`DELETE FROM discussion_notifications WHERE thread_id IN (` + courseThreads + `)`,
 		`DELETE FROM discussion_reactions WHERE thread_id IN (` + courseThreads + `)`,
 		`DELETE FROM discussion_bookmarks WHERE thread_id IN (` + courseThreads + `)`,

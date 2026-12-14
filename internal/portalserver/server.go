@@ -34,6 +34,9 @@ type Config struct {
 	JPlagJar                string
 	DemoPassword            string
 	TeacherName             string
+	NtfyURL                 string
+	NtfyToken               string
+	PublicURL               string
 }
 
 type submissionLockKey struct {
@@ -68,6 +71,7 @@ type Server struct {
 	jwt             *JWTHelper
 	store           *Store
 	grader          *Grader
+	ntfy            *ntfyPublisher
 	cooldowns       *cooldownTracker
 	submissionLocks *submissionLockTracker
 	// demoEnabled reports whether the read-only demo account was seeded.
@@ -147,6 +151,11 @@ func NewServer(cfg Config) (*Server, error) {
 		return nil, fmt.Errorf("failed to clear demo account: %w", err)
 	}
 	server.plagViewerDir = extractPlagViewer(cfg.JPlagJar)
+	server.ntfy, err = newNTFYPublisher(cfg.NtfyURL, cfg.NtfyToken, cfg.PublicURL)
+	if err != nil {
+		_ = store.Close()
+		return nil, fmt.Errorf("invalid ntfy configuration: %w", err)
+	}
 	server.grader = newGrader(store, cfg.SubmissionsDir, cfg.JPlagJar)
 	go server.grader.run()
 	return server, nil
@@ -154,6 +163,9 @@ func NewServer(cfg Config) (*Server, error) {
 
 // Close releases server resources.
 func (s *Server) Close() error {
+	if s.ntfy != nil {
+		s.ntfy.close()
+	}
 	s.grader.close()
 	return s.store.Close()
 }
@@ -183,6 +195,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/admin/session", s.adminAuth(s.handleAdminSession))
 	mux.HandleFunc("/api/admin/publish", s.adminAuth(s.handleAdminPublish))
 	mux.HandleFunc("/api/admin/activity", s.adminAuth(s.handleAdminActivity))
+	mux.HandleFunc("/api/admin/notifications", s.adminAuth(s.handleAdminNotifications))
+	mux.HandleFunc("/api/admin/notifications/{id}", s.adminAuth(s.handleAdminNotificationByID))
 	mux.HandleFunc("/api/admin/courses", s.adminAuth(s.handleAdminListCourses))
 	mux.HandleFunc("/api/admin/courses/", s.adminAuth(s.handleAdminCourseRoutes))
 	mux.HandleFunc("/api/admin/students/", s.adminAuth(s.handleAdminResetPassword))
