@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { adminActivity, adminListCourses } from '../api';
 import { useCourseSelection } from '../hooks/useCourseSelection';
 import { AdminNav } from './AdminNav';
+import { cardClass, cardPaddingClass, pageClass, textButtonClass } from '../ui';
 
 const ONLINE_WINDOW_MS = 5 * 60 * 1000;
 const REFRESH_MS = 30 * 1000;
@@ -116,14 +117,14 @@ export function AdminActivity() {
   return (
     <div className="min-h-screen bg-gray-50">
       <AdminNav courses={courses} selectedKey={selectedKey} onSelectCourse={setSelectedKey} />
-      <main className="max-w-5xl mx-auto px-4 py-6 space-y-6">
+      <main className={`${pageClass} space-y-6 py-6`}>
         {/* Online now */}
-        <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-6">
-          <div className="flex items-center justify-between mb-3">
+        <div className={`${cardClass} ${cardPaddingClass}`}>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-semibold text-gray-800">Online now</h2>
             <button
               onClick={() => load()}
-              className="text-sm text-blue-600 hover:text-blue-700 font-medium"
+              className={textButtonClass}
             >
               Refresh
             </button>
@@ -135,9 +136,9 @@ export function AdminActivity() {
               {online.map((a) => (
                 <span
                   key={a.username}
-                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-sm bg-green-50 text-green-800 border border-green-200"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-green-200 bg-green-50 px-3 py-1 text-sm text-green-800"
                 >
-                  <span className="w-2 h-2 rounded-full bg-green-500"></span>
+                  <span className="h-2 w-2 rounded-full bg-green-500"></span>
                   {a.username}
                 </span>
               ))}
@@ -146,30 +147,30 @@ export function AdminActivity() {
         </div>
 
         {/* Recent activity feed */}
-        <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-          <div className="px-6 py-4 border-b border-gray-100">
+        <div className={`${cardClass} overflow-hidden`}>
+          <div className="border-b border-gray-100 px-4 py-4 sm:px-6">
             <h2 className="font-semibold text-gray-800">Recent activity</h2>
           </div>
           {events.length === 0 ? (
-            <div className="px-6 py-12 text-center text-gray-500">No activity recorded yet.</div>
+            <div className="px-4 py-12 text-center text-gray-500 sm:px-6">No activity recorded yet.</div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="w-full min-w-[44rem] text-sm">
                 <tbody className="divide-y divide-gray-100">
                   {events.map((ev) => (
                     <tr key={ev.id}>
-                      <td className="px-6 py-2.5 whitespace-nowrap text-gray-400 w-40">
+                      <td className="w-40 whitespace-nowrap px-4 py-2.5 text-gray-400 sm:px-6">
                         {formatTime(ev.createdAt)}
                       </td>
-                      <td className="px-6 py-2.5 font-medium text-gray-900">{ev.username || '—'}</td>
-                      <td className="px-6 py-2.5">
+                      <td className="whitespace-nowrap px-4 py-2.5 font-medium text-gray-900 sm:px-6">{ev.username || '—'}</td>
+                      <td className="whitespace-nowrap px-4 py-2.5 sm:px-6">
                         <span
-                          className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium border ${KIND_STYLES[ev.kind] || 'bg-gray-100 text-gray-700 border-gray-200'}`}
+                          className={`inline-flex items-center rounded border px-2 py-0.5 text-xs font-medium ${KIND_STYLES[ev.kind] || 'bg-gray-100 text-gray-700 border-gray-200'}`}
                         >
                           {KIND_LABELS[ev.kind] || ev.kind}
                         </span>
                       </td>
-                      <td className="px-6 py-2.5 text-gray-600">{ev.detail}</td>
+                      <td className="min-w-64 px-4 py-2.5 text-gray-600 sm:px-6">{ev.detail}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -179,21 +180,21 @@ export function AdminActivity() {
         </div>
 
         {/* Last seen per student */}
-        <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-          <div className="px-6 py-4 border-b border-gray-100">
+        <div className={`${cardClass} overflow-hidden`}>
+          <div className="border-b border-gray-100 px-4 py-4 sm:px-6">
             <h2 className="font-semibold text-gray-800">Last seen</h2>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="w-full min-w-[24rem] text-sm">
               <tbody className="divide-y divide-gray-100">
                 {byMostRecent.map((a) => (
                   <tr key={a.username}>
-                    <td className="px-6 py-2.5 font-medium text-gray-900">{a.username}</td>
-                    <td className="px-6 py-2.5 text-right">
+                    <td className="px-4 py-2.5 font-medium text-gray-900 sm:px-6">{a.username}</td>
+                    <td className="whitespace-nowrap px-4 py-2.5 text-right sm:px-6">
                       {a.lastSeenAt ? (
                         <span className="text-gray-500">{lastSeenLabel(a)}</span>
                       ) : (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-red-50 text-red-700 border border-red-200">
+                        <span className="inline-flex items-center rounded border border-red-200 bg-red-50 px-2 py-0.5 text-xs font-medium text-red-700">
                           never
                         </span>
                       )}

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { getSubmissions } from '../api';
 import { resolveCourse } from '../hooks/useCourseSelection';
+import { cardClass, textButtonClass } from '../ui';
 
 const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 
@@ -112,17 +113,17 @@ export function UpcomingAssignments({ selectedCourseKey }) {
   const pending = assignments.filter((a) => a.isOpen && !a.latestSubmission).length;
 
   return (
-    <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-      <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
+    <div className={`${cardClass} overflow-hidden`}>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 px-4 py-4 sm:px-6">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           <h2 className="font-semibold text-gray-800">Upcoming Assignments</h2>
           {pending > 0 && (
-            <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-700">
+            <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700">
               {pending} to submit
             </span>
           )}
         </div>
-        <Link to="/submissions" className="text-sm text-blue-600 hover:text-blue-700 font-medium">
+        <Link to="/submissions" className={textButtonClass}>
           Open Submissions
         </Link>
       </div>
@@ -130,9 +131,9 @@ export function UpcomingAssignments({ selectedCourseKey }) {
         {assignments.map((a) => {
           const due = dueInfo(a.dueAt);
           return (
-            <div key={a.id} className="px-6 py-3 flex flex-wrap items-center justify-between gap-2">
+            <div key={a.id} className="flex flex-col items-start gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
               <div className="min-w-0">
-                <div className="text-sm font-medium text-gray-900">{a.title}</div>
+                <div className="break-words text-sm font-medium text-gray-900">{a.title}</div>
                 <div className={`text-xs ${due.overdue ? 'text-red-600' : 'text-gray-400'}`}>
                   {due.text}
                   {!a.isOpen && ' · closed'}

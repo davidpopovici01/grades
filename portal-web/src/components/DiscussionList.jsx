@@ -23,7 +23,7 @@ export function DiscussionList({ threads, admin, loading, onNew, readOnly }) {
     return (
       <DiscussionEmpty
         title="No posts match this view"
-        action={!readOnly && <button type="button" onClick={onNew} className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700">Start a discussion</button>}
+        action={!readOnly && <button type="button" onClick={onNew} className="min-h-11 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 sm:min-h-9">Start a discussion</button>}
       />
     );
   }
@@ -37,24 +37,26 @@ export function DiscussionList({ threads, admin, loading, onNew, readOnly }) {
             <li key={thread.id} className="relative">
               <Link
                 to={`${admin ? '/admin' : ''}/discussion/${thread.id}`}
-                className={`block px-4 py-4 transition hover:bg-blue-50/50 sm:px-5 ${thread.unread ? 'border-l-4 border-l-blue-600 bg-blue-50/30 pl-3 sm:pl-4' : ''}`}
+                className={`block min-w-0 px-4 py-4 transition hover:bg-blue-50/50 sm:px-5 ${thread.unread ? 'border-l-4 border-l-blue-600 bg-blue-50/30 pl-3 sm:pl-4' : ''}`}
               >
-                <div className="mb-2 flex flex-wrap items-center gap-1.5">
-                  <DiscussionBadge tone={thread.type === 'announcement' ? 'amber' : thread.type === 'poll' ? 'violet' : 'blue'}>{discussionType(thread)}</DiscussionBadge>
-                  {thread.category?.name && <DiscussionBadge>{thread.category.name}</DiscussionBadge>}
-                  {!thread.category?.name && thread.categoryName && <DiscussionBadge>{thread.categoryName}</DiscussionBadge>}
-                  <ThreadBadges thread={thread} />
-                  {thread.unread && <span className="sr-only">Unread</span>}
-                </div>
-                <h3 className={`text-base leading-6 text-gray-900 ${thread.unread ? 'font-bold' : 'font-semibold'}`}>{thread.title}</h3>
-                <p className="mt-1 line-clamp-2 text-sm leading-5 text-gray-500">{thread.snippet || thread.body}</p>
-                <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500">
-                  <span className="font-medium text-gray-700">{discussionAuthor(thread, admin)}</span>
-                  <span title={thread.lastActivityAt || thread.createdAt}>{formatRelativeDate(thread.lastActivityAt || thread.createdAt)}</span>
-                  {(thread.type === 'question' || !thread.type) && <span>{Number(thread.answerCount || 0)} {Number(thread.answerCount || 0) === 1 ? 'answer' : 'answers'}</span>}
-                  <span>{Number(thread.commentCount || 0)} comments</span>
-                  {meToo.count > 0 && <span>{meToo.count} me too</span>}
-                  {thread.following && <span>Following</span>}
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <DiscussionBadge tone={thread.type === 'announcement' ? 'amber' : thread.type === 'poll' ? 'violet' : 'blue'}>{discussionType(thread)}</DiscussionBadge>
+                    {thread.category?.name && <DiscussionBadge>{thread.category.name}</DiscussionBadge>}
+                    {!thread.category?.name && thread.categoryName && <DiscussionBadge>{thread.categoryName}</DiscussionBadge>}
+                    <ThreadBadges thread={thread} />
+                    {thread.unread && <span className="sr-only">Unread</span>}
+                  </div>
+                  <h3 className={`break-words text-base leading-6 text-gray-900 [overflow-wrap:anywhere] ${thread.unread ? 'font-bold' : 'font-semibold'}`}>{thread.title}</h3>
+                  <p className="line-clamp-2 break-words text-sm leading-5 text-gray-500">{thread.snippet || thread.body}</p>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500">
+                    <span className="font-medium text-gray-700">{discussionAuthor(thread, admin)}</span>
+                    <span title={thread.lastActivityAt || thread.createdAt}>{formatRelativeDate(thread.lastActivityAt || thread.createdAt)}</span>
+                    {(thread.type === 'question' || !thread.type) && <span>{Number(thread.answerCount || 0)} {Number(thread.answerCount || 0) === 1 ? 'answer' : 'answers'}</span>}
+                    <span>{Number(thread.commentCount || 0)} comments</span>
+                    {meToo.count > 0 && <span>{meToo.count} me too</span>}
+                    {thread.following && <span>Following</span>}
+                  </div>
                 </div>
               </Link>
             </li>

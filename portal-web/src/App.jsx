@@ -6,6 +6,7 @@ import { getGrades } from './api';
 import { Layout } from './components/Layout';
 import { LoginForm } from './components/LoginForm';
 import { GradeOverview } from './components/GradeOverview';
+import { DiscussionHomeCard } from './components/DiscussionHomeCard';
 import { WhatIfStudio } from './components/WhatIfStudio';
 import { ChangePassword } from './components/ChangePassword';
 import { AdminLogin } from './components/AdminLogin';
@@ -140,6 +141,7 @@ function App() {
                           gradesData={gradesData}
                           selectedCourseIdx={selectedCourseIdx}
                           selectedCourseKey={headerCourseKey}
+                          user={user}
                         />
                       )
                     }
@@ -157,7 +159,7 @@ function App() {
                       />
                     }
                   />
-                  <Route path="/change-password" element={<ChangePassword />} />
+                  <Route path="/change-password" element={<div className="mx-auto max-w-md"><ChangePassword /></div>} />
                   <Route path="*" element={<Navigate to="/" replace />} />
                 </Routes>
               </Layout>
@@ -183,7 +185,7 @@ function mostRecentCourseIdx(courses) {
   return best;
 }
 
-function StudentHome({ gradesData, selectedCourseIdx, selectedCourseKey }) {
+function StudentHome({ gradesData, selectedCourseIdx, selectedCourseKey, user }) {
   if (!gradesData) {
     return (
       <div className="text-center py-20">
@@ -202,10 +204,12 @@ function StudentHome({ gradesData, selectedCourseIdx, selectedCourseKey }) {
   }
 
   const selected = courses[selectedCourseIdx] || courses[0];
+  const readOnly = Boolean(user?.username === 'demo' || user?.demo || user?.isDemo || user?.readOnly || selected?.readOnly);
 
   return (
     <div className="space-y-6">
       <GradeOverview grades={selected.snapshot}>
+        {!readOnly && <DiscussionHomeCard key={`${selected.courseYearId}-${selected.termId}`} course={selected} />}
         <UpcomingAssignments selectedCourseKey={selectedCourseKey} />
       </GradeOverview>
     </div>

@@ -2,15 +2,16 @@ import { useEffect, useState } from 'react';
 import { getMaterials, materialDownloadURL } from '../api';
 import { formatSize } from '../format';
 import { resolveCourse } from '../hooks/useCourseSelection';
+import { cardClass } from '../ui';
 
 function FileRow({ course, categoryId, file }) {
   return (
     <a
       href={materialDownloadURL(course.courseYearId, course.termId, categoryId, file.name)}
-      className="flex items-center justify-between px-6 py-3 hover:bg-gray-50 transition"
+      className="flex flex-col gap-1 px-4 py-3 transition hover:bg-gray-50 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-6"
     >
-      <span className="text-sm font-medium text-blue-700 break-all">{file.name}</span>
-      <span className="text-xs text-gray-400 whitespace-nowrap pl-4">
+      <span className="min-w-0 break-all text-sm font-medium text-blue-700">{file.name}</span>
+      <span className="whitespace-nowrap text-xs text-gray-400 sm:pl-4">
         {formatSize(file.size)} · {new Date(file.modified).toLocaleDateString()}
       </span>
     </a>
@@ -22,7 +23,7 @@ function FileGroup({ course, categoryId, title, files }) {
   return (
     <div>
       {title && (
-        <div className="px-6 py-2 bg-gray-50 border-b border-gray-100 text-xs font-semibold uppercase tracking-wide text-gray-500">
+        <div className="border-b border-gray-100 bg-gray-50 px-4 py-2 text-xs font-semibold uppercase tracking-wide text-gray-500 sm:px-6">
           {title}
         </div>
       )}
@@ -74,8 +75,8 @@ export function Materials({ selectedCourseKey }) {
 
   return (
     <div className="space-y-6">
-      <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-        <div className="px-6 py-4 border-b border-gray-100">
+      <div className={`${cardClass} overflow-hidden`}>
+        <div className="border-b border-gray-100 px-4 py-4 sm:px-6">
           <h2 className="font-semibold text-gray-800">{course.courseName}</h2>
           <div className="text-sm text-gray-500">
             {course.courseYearName ? `${course.courseYearName} · ` : ''}{course.termName}

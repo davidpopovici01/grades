@@ -38,7 +38,7 @@ export function ImprovementSummary({ grades }) {
   let status = 'good';
   let bgClass = 'bg-green-50 border-green-200';
   let textClass = 'text-green-800';
-  let heading = 'Doing well!';
+  let heading = 'Grade summary';
 
   if (total < 60) {
     status = 'critical';
@@ -49,12 +49,12 @@ export function ImprovementSummary({ grades }) {
     status = 'warning';
     bgClass = 'bg-amber-50 border-amber-200';
     textClass = 'text-amber-800';
-    heading = 'Room for improvement';
+    heading = 'Below 75%';
   } else if (total < 85) {
     status = 'caution';
     bgClass = 'bg-blue-50 border-blue-200';
     textClass = 'text-blue-800';
-    heading = 'On track';
+    heading = 'Grade summary';
   }
 
   // Build actionable bullets. Missing/redo/late assignments are listed
@@ -65,8 +65,7 @@ export function ImprovementSummary({ grades }) {
   if (lowestCategory && lowestCategory.score < 70 && missing.length === 0 && redo.length === 0) {
     bullets.push(
       <span key="lowest">
-        Your lowest active category is <strong>{lowestCategory.categoryName}</strong> at{' '}
-        {formatPercent(lowestCategory.score)}. Focus your next efforts here to boost your overall grade.
+        Lowest active category: <strong>{lowestCategory.categoryName}</strong> at {formatPercent(lowestCategory.score)}.
       </span>
     );
   }
@@ -76,28 +75,26 @@ export function ImprovementSummary({ grades }) {
     if (missing.length + redo.length + late.length > 0) {
       bullets.push(
         <span key="actions">
-          See the action items below to get back on track.
+          See the action items below.
         </span>
       );
     } else if (total >= 85) {
       bullets.push(
         <span key="great">
-          Great work! Your grade is <strong>{formatPercent(total)}</strong>. Keep maintaining your strong
-          performance across all categories.
+          Current grade: <strong>{formatPercent(total)}</strong>.
         </span>
       );
     } else {
       bullets.push(
         <span key="steady">
-          Your grade is <strong>{formatPercent(total)}</strong>. No urgent issues right now — keep up
-          steady work in all categories to improve further.
+          Current grade: <strong>{formatPercent(total)}</strong>. No outstanding action items.
         </span>
       );
     }
   }
 
   return (
-    <div className={`rounded-xl border p-5 ${bgClass}`}>
+    <div className={`rounded-xl border p-4 sm:p-5 ${bgClass}`}>
       <div className="mb-3">
         <h3 className={`font-semibold text-lg ${textClass}`}>{heading}</h3>
       </div>

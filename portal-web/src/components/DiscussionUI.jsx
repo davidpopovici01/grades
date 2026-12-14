@@ -28,7 +28,7 @@ export function DiscussionError({ error, onRetry }) {
     <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800" role="alert">
       <p>{error}</p>
       {onRetry && (
-        <button type="button" onClick={onRetry} className="mt-2 font-medium underline underline-offset-2">
+        <button type="button" onClick={onRetry} className="mt-2 inline-flex min-h-11 items-center font-medium underline underline-offset-2 sm:min-h-9">
           Try again
         </button>
       )}
@@ -47,6 +47,6 @@ export function DiscussionEmpty({ title, children, action }) {
   );
 }
 
-export const discussionButtonClass = 'inline-flex min-h-9 items-center justify-center rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 transition hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50';
+export const discussionButtonClass = 'inline-flex min-h-11 sm:min-h-9 items-center justify-center rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 transition hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50';
 
-export const discussionPrimaryButtonClass = 'inline-flex min-h-9 items-center justify-center rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-medium text-white transition hover:bg-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50';
+export const discussionPrimaryButtonClass = 'inline-flex min-h-11 sm:min-h-9 items-center justify-center rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-medium text-white transition hover:bg-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50';

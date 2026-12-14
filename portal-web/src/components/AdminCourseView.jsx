@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { adminListCourses, adminListStudents, adminResetPassword, adminUnpublishCourse } from '../api';
 import { courseKey, useCourseSelection } from '../hooks/useCourseSelection';
+import { buttonClass, cardClass, dangerTextButtonClass, textButtonClass, widePageClass } from '../ui';
 import { AdminNav } from './AdminNav';
 
 function formatPercent(value) {
@@ -164,17 +165,17 @@ export function AdminCourseDetail({ courseYearId, termId, onUnpublished }) {
 
   if (loading) {
     return (
-      <main className="max-w-6xl mx-auto px-4 py-6">
-        <div className="text-center py-20 text-gray-500">Loading...</div>
+      <main className={`${widePageClass} py-6`}>
+        <div className="py-20 text-center text-gray-500">Loading...</div>
       </main>
     );
   }
 
   if (error) {
     return (
-      <main className="max-w-6xl mx-auto px-4 py-6">
-        <div className="text-center py-20">
-          <div className="text-red-600 mb-2">Failed to load students</div>
+      <main className={`${widePageClass} py-6`}>
+        <div className="py-20 text-center">
+          <div className="mb-2 text-red-600">Failed to load students</div>
           <div className="text-sm text-gray-500">{error}</div>
         </div>
       </main>
@@ -185,25 +186,25 @@ export function AdminCourseDetail({ courseYearId, termId, onUnpublished }) {
   const orderedAssignments = [...assignments].reverse();
 
   return (
-    <main className="max-w-6xl mx-auto px-4 py-6 space-y-6">
+    <main className={`${widePageClass} space-y-6 py-6`}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="text-sm text-gray-500">
           {courseInfo?.publishedAt
             ? `Grades published ${new Date(courseInfo.publishedAt).toLocaleString()} — if this looks old, run grades publish on your laptop.`
             : ''}
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
           <button
             onClick={handleRefresh}
             disabled={refreshing}
-            className="px-3 py-1.5 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50 transition"
+            className={buttonClass}
           >
             {refreshing ? 'Refreshing...' : 'Refresh'}
           </button>
           <button
             onClick={handleUnpublish}
             disabled={unpublishing}
-            className="text-red-600 hover:text-red-700 font-medium text-sm disabled:opacity-50"
+            className={dangerTextButtonClass}
           >
             {unpublishing ? 'Unpublishing...' : 'Unpublish Course'}
           </button>
@@ -211,36 +212,36 @@ export function AdminCourseDetail({ courseYearId, termId, onUnpublished }) {
       </div>
 
       {resetResult && (
-        <div className="bg-green-50 border border-green-200 rounded-lg p-4 text-sm">
+        <div className="rounded-lg border border-green-200 bg-green-50 p-4 text-sm">
           <div className="font-medium text-green-900">Password reset for {resetResult.username}</div>
-          <div className="text-green-700 mt-1">
-            Temporary password: <code className="bg-white px-2 py-0.5 rounded border border-green-200">{resetResult.temporaryPassword}</code>
+          <div className="mt-1 text-green-700">
+            Temporary password: <code className="rounded border border-green-200 bg-white px-2 py-0.5">{resetResult.temporaryPassword}</code>
           </div>
           <button
             onClick={() => setResetResult(null)}
-            className="mt-2 text-xs text-green-600 hover:text-green-800"
+            className="mt-2 inline-flex min-h-11 items-center text-xs text-green-600 hover:text-green-800 sm:min-h-9"
           >
             Dismiss
           </button>
         </div>
       )}
 
-      <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-        <div className="px-6 py-4 border-b border-gray-100">
+      <div className={`${cardClass} overflow-hidden`}>
+        <div className="border-b border-gray-100 px-4 py-4 sm:px-6">
           <h2 className="font-semibold text-gray-800">Grades Overview</h2>
         </div>
         {students.length === 0 ? (
-          <div className="px-6 py-12 text-center text-gray-500">No students published in this course.</div>
+          <div className="px-4 py-12 text-center text-gray-500 sm:px-6">No students published in this course.</div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="text-sm border-collapse">
+            <table className="min-w-full border-collapse text-sm">
               <thead className="bg-gray-50 text-gray-600">
                 <tr>
-                  <th className="text-left px-4 py-3 font-medium sticky left-0 bg-gray-50 min-w-40">Student</th>
-                  <th className="text-center px-3 py-3 font-medium">Final</th>
+                  <th className="sticky left-0 z-30 min-w-40 bg-gray-50 px-4 py-3 text-left font-medium">Student</th>
+                  <th className="whitespace-nowrap px-3 py-3 text-center font-medium">Final</th>
                   {orderedAssignments.map((a) => (
-                    <th key={a.id} className="text-center px-3 py-3 font-medium min-w-24" title={`${a.title} (${a.categoryName}, ${a.maxPoints} pts)`}>
-                      <div className="max-w-28 truncate mx-auto">{a.title}</div>
+                    <th key={a.id} className="min-w-24 px-3 py-3 text-center font-medium" title={`${a.title} (${a.categoryName}, ${a.maxPoints} pts)`}>
+                      <div className="mx-auto max-w-28 truncate">{a.title}</div>
                     </th>
                   ))}
                 </tr>
@@ -248,24 +249,24 @@ export function AdminCourseDetail({ courseYearId, termId, onUnpublished }) {
               <tbody className="divide-y divide-gray-100">
                 {students.map((student) => (
                   <tr key={student.studentId}>
-                    <td className="px-4 py-2 sticky left-0 bg-white">
-                      <div className="font-medium text-gray-900 whitespace-nowrap">
+                    <td className="sticky left-0 z-20 bg-white px-4 py-2">
+                      <div className="whitespace-nowrap font-medium text-gray-900">
                         {student.firstName} {student.lastName}
                       </div>
-                      <div className="flex flex-wrap items-center gap-1 mt-0.5">
+                      <div className="mt-0.5 flex flex-wrap items-center gap-1">
                         {student.missing > 0 && (
-                          <span className="px-1 py-0.5 rounded bg-red-50 text-red-700 text-[10px] font-medium">
+                          <span className="rounded bg-red-50 px-1 py-0.5 text-[10px] font-medium text-red-700">
                             {student.missing} missing
                           </span>
                         )}
                         {student.redo > 0 && (
-                          <span className="px-1 py-0.5 rounded bg-orange-50 text-orange-700 text-[10px] font-medium">
+                          <span className="rounded bg-orange-50 px-1 py-0.5 text-[10px] font-medium text-orange-700">
                             {student.redo} redo
                           </span>
                         )}
                       </div>
                     </td>
-                    <td className="px-3 py-2 text-center whitespace-nowrap">
+                    <td className="whitespace-nowrap px-3 py-2 text-center">
                       <span className="font-medium text-gray-900">{formatPercent(student.weightedTotal)}</span>
                       {student.letterGrade && (
                         <span className="ml-1 text-xs text-gray-500">({student.letterGrade})</span>
@@ -277,7 +278,7 @@ export function AdminCourseDetail({ courseYearId, termId, onUnpublished }) {
                       )}
                     </td>
                     {orderedAssignments.map((a) => (
-                      <td key={a.id} className="px-3 py-2 text-center">
+                      <td key={a.id} className="whitespace-nowrap px-3 py-2 text-center">
                         <GradeCell cell={student.grades?.[a.id]} />
                       </td>
                     ))}
@@ -289,26 +290,26 @@ export function AdminCourseDetail({ courseYearId, termId, onUnpublished }) {
         )}
       </div>
 
-      <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-        <div className="px-6 py-4 border-b border-gray-100">
+      <div className={`${cardClass} overflow-hidden`}>
+        <div className="border-b border-gray-100 px-4 py-4 sm:px-6">
           <h2 className="font-semibold text-gray-800">Accounts</h2>
         </div>
         {students.length === 0 ? (
-          <div className="px-6 py-12 text-center text-gray-500">No students published in this course.</div>
+          <div className="px-4 py-12 text-center text-gray-500 sm:px-6">No students published in this course.</div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="w-full min-w-[36rem] text-sm">
               <thead className="bg-gray-50 text-gray-600">
                 <tr>
-                  <th className="text-left px-6 py-3 font-medium">Student</th>
-                  <th className="text-left px-6 py-3 font-medium">Username</th>
-                  <th className="text-right px-6 py-3 font-medium"></th>
+                  <th className="px-4 py-3 text-left font-medium sm:px-6">Student</th>
+                  <th className="px-4 py-3 text-left font-medium sm:px-6">Username</th>
+                  <th className="px-4 py-3 text-right font-medium sm:px-6"></th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
                 {students.map((student) => (
                   <tr key={student.studentId}>
-                    <td className="px-6 py-3">
+                    <td className="px-4 py-3 sm:px-6">
                       <div className="font-medium text-gray-900">
                         {student.firstName} {student.lastName}
                       </div>
@@ -316,11 +317,11 @@ export function AdminCourseDetail({ courseYearId, termId, onUnpublished }) {
                         <div className="text-xs text-gray-400">{student.chineseName}</div>
                       )}
                     </td>
-                    <td className="px-6 py-3 text-gray-600">{student.username || '—'}</td>
-                    <td className="px-6 py-3 text-right">
+                    <td className="whitespace-nowrap px-4 py-3 text-gray-600 sm:px-6">{student.username || '—'}</td>
+                    <td className="whitespace-nowrap px-4 py-3 text-right sm:px-6">
                       <button
                         onClick={() => handleResetPassword(student)}
-                        className="text-blue-600 hover:text-blue-700 text-sm font-medium"
+                        className={textButtonClass}
                       >
                         Reset Password
                       </button>

@@ -56,10 +56,10 @@ export function GradeOverview({ grades, children }) {
   return (
     <div className="space-y-6">
       {/* Hero Card */}
-      <div className="bg-white rounded-xl border border-gray-200 p-6 shadow-sm">
+      <div className="bg-white rounded-xl border border-gray-200 p-4 shadow-sm sm:p-6">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div>
-            <h2 className="text-lg font-semibold text-gray-900">
+          <div className="min-w-0">
+            <h2 className="break-words text-lg font-semibold text-gray-900">
               {grades.firstName} {grades.lastName}
               {grades.chineseName && (
                 <span className="text-gray-500 font-normal ml-2">({grades.chineseName})</span>
@@ -70,7 +70,7 @@ export function GradeOverview({ grades, children }) {
               {grades.sections?.length > 0 && ` · ${grades.sections.join(', ')}`}
             </p>
           </div>
-          <div className="text-right">
+          <div className="text-left sm:text-right">
             <div className="text-3xl font-bold text-blue-700">
               {formatPercent(grades.weightedTotal)}
               {grades.letterGrade && (
@@ -97,38 +97,40 @@ export function GradeOverview({ grades, children }) {
       {/* Action Items */}
       <ActionItems grades={grades} />
 
+      {children}
+
       {/* Category Totals */}
       {grades.categories?.length > 0 && (
         <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-          <div className="px-6 py-4 border-b border-gray-100">
+          <div className="px-4 py-4 border-b border-gray-100 sm:px-6">
             <h3 className="font-semibold text-gray-800">Categories</h3>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="w-full min-w-[560px] text-sm">
               <thead className="bg-gray-50 text-gray-600">
                 <tr>
-                  <th className="text-left px-6 py-3 font-medium">Category</th>
-                  <th className="text-right px-6 py-3 font-medium">Weight</th>
-                  <th className="text-right px-6 py-3 font-medium">Score</th>
-                  <th className="text-right px-6 py-3 font-medium">Status</th>
+                  <th className="text-left px-4 py-3 font-medium sm:px-6">Category</th>
+                  <th className="whitespace-nowrap text-right px-4 py-3 font-medium sm:px-6">Weight</th>
+                  <th className="whitespace-nowrap text-right px-4 py-3 font-medium sm:px-6">Score</th>
+                  <th className="whitespace-nowrap text-right px-4 py-3 font-medium sm:px-6">Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
                 {grades.categories.map((cat) => (
                   <tr key={cat.categoryId} className={cat.included ? '' : 'text-gray-400'}>
-                    <td className="px-6 py-3">
+                    <td className="px-4 py-3 sm:px-6">
                       {cat.categoryName}
                       {cat.dropLowest > 0 && (
                         <span className="text-xs text-gray-400 ml-2">drops lowest {cat.dropLowest}</span>
                       )}
                     </td>
-                    <td className="px-6 py-3 text-right">
+                    <td className="whitespace-nowrap px-4 py-3 text-right sm:px-6">
                       {cat.weightLabel || '—'}
                     </td>
-                    <td className="px-6 py-3 text-right font-medium">
+                    <td className="whitespace-nowrap px-4 py-3 text-right font-medium sm:px-6">
                       {cat.scoreLabel || formatPercent(cat.score)}
                     </td>
-                    <td className="px-6 py-3 text-right">
+                    <td className="whitespace-nowrap px-4 py-3 text-right sm:px-6">
                       {cat.included ? (
                         <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-green-50 text-green-700">
                           Active
@@ -147,23 +149,21 @@ export function GradeOverview({ grades, children }) {
         </div>
       )}
 
-      {children}
-
       {/* Assignments */}
       {grades.assignments?.length > 0 && (
         <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-          <div className="px-6 py-4 border-b border-gray-100">
+          <div className="px-4 py-4 border-b border-gray-100 sm:px-6">
             <h3 className="font-semibold text-gray-800">Assignments</h3>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="w-full min-w-[720px] text-sm">
               <thead className="bg-gray-50 text-gray-600">
                 <tr>
-                  <th className="text-left px-6 py-3 font-medium">Assignment</th>
-                  <th className="text-left px-6 py-3 font-medium">Category</th>
-                  <th className="text-right px-6 py-3 font-medium">Score</th>
-                  <th className="text-right px-6 py-3 font-medium">%</th>
-                  <th className="text-left px-6 py-3 font-medium">Flags</th>
+                  <th className="text-left px-4 py-3 font-medium sm:px-6">Assignment</th>
+                  <th className="text-left px-4 py-3 font-medium sm:px-6">Category</th>
+                  <th className="whitespace-nowrap text-right px-4 py-3 font-medium sm:px-6">Score</th>
+                  <th className="whitespace-nowrap text-right px-4 py-3 font-medium sm:px-6">%</th>
+                  <th className="text-left px-4 py-3 font-medium sm:px-6">Flags</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
@@ -172,7 +172,7 @@ export function GradeOverview({ grades, children }) {
                     key={a.assignmentId}
                     className={a.isBeforeCutoff ? 'bg-gray-50 text-gray-400' : ''}
                   >
-                    <td className="px-6 py-3">
+                    <td className="px-4 py-3 sm:px-6">
                       <div className={`font-medium ${a.isBeforeCutoff ? 'text-gray-500' : 'text-gray-900'}`}>
                         {a.title}
                         {a.isBeforeCutoff && (
@@ -180,20 +180,20 @@ export function GradeOverview({ grades, children }) {
                         )}
                       </div>
                     </td>
-                    <td className="px-6 py-3 text-gray-600">{a.categoryName}</td>
-                    <td className="px-6 py-3 text-right">
+                    <td className="px-4 py-3 text-gray-600 sm:px-6">{a.categoryName}</td>
+                    <td className="whitespace-nowrap px-4 py-3 text-right sm:px-6">
                       {a.score !== null && a.score !== undefined ? (
                         <span className="font-medium">{a.score}/{a.maxPoints}</span>
                       ) : (
                         <span className="text-gray-400">—</span>
                       )}
                     </td>
-                    <td className="px-6 py-3 text-right">
+                    <td className="whitespace-nowrap px-4 py-3 text-right sm:px-6">
                       <span className={`font-medium ${a.currentPercent >= (a.passPercent || 60) ? 'text-gray-900' : 'text-red-600'}`}>
                         {formatPercent(a.currentPercent)}
                       </span>
                     </td>
-                    <td className="px-6 py-3">
+                    <td className="px-4 py-3 sm:px-6">
                       <div className="flex flex-wrap gap-1">
                         {visibleFlags(a).map((flag) => (
                           <span
