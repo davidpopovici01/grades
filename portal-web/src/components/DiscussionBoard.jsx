@@ -12,6 +12,10 @@ import { DiscussionThread } from './DiscussionThread';
 import { DiscussionCourseSettings } from './DiscussionCourseSettings';
 
 const INITIAL_FILTERS = { search: '', filter: 'all', type: '', categoryId: '', sort: 'activity', from: '', to: '' };
+const activityTime = (value) => {
+  const time = Date.parse(value);
+  return Number.isNaN(time) ? 0 : time;
+};
 
 export function DiscussionBoard({ course, admin = false, readOnly = false, accountId = 'account' }) {
   const { threadId } = useParams();
@@ -71,8 +75,12 @@ export function DiscussionBoard({ course, admin = false, readOnly = false, accou
         const threads = data.threads.map((thread) => {
           const key = String(thread.id);
           const readActivity = readThreads.current.get(key);
-          if (readActivity && readActivity !== thread.lastActivityAt) readThreads.current.delete(key);
-          return readActivity && readActivity === thread.lastActivityAt ? { ...thread, unread: false } : thread;
+          if (readActivity === undefined) return thread;
+          if (activityTime(thread.lastActivityAt) > readActivity) {
+            readThreads.current.delete(key);
+            return thread;
+          }
+          return { ...thread, unread: false };
         });
         setFeed({ ...data, threads });
       })
@@ -129,10 +137,15 @@ export function DiscussionBoard({ course, admin = false, readOnly = false, accou
   };
 
   const handleRead = useCallback((id, lastActivityAt) => {
-    readThreads.current.set(String(id), lastActivityAt);
+    const key = String(id);
+    const readActivity = activityTime(lastActivityAt);
+    const previous = readThreads.current.get(key);
+    if (previous === undefined || readActivity > previous) readThreads.current.set(key, readActivity);
     setFeed((current) => ({
       ...current,
-      threads: current.threads.map((thread) => String(thread.id) === String(id) ? { ...thread, unread: false } : thread),
+      threads: current.threads.map((thread) => String(thread.id) === key && readActivity >= activityTime(thread.lastActivityAt)
+        ? { ...thread, unread: false }
+        : thread),
     }));
   }, []);
 
