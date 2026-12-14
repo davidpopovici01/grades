@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { adminListCourses } from '../api';
 
 export function AdminLogin() {
@@ -7,6 +7,9 @@ export function AdminLogin() {
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
+  const location = useLocation();
+  const returnTo = location.state?.returnTo;
+  const destination = typeof returnTo === 'string' && /^\/admin\/discussion\/\d+$/.test(returnTo) ? returnTo : '/admin';
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -19,7 +22,7 @@ export function AdminLogin() {
       if (!data || !Array.isArray(data.courses)) {
         throw new Error('unexpected response');
       }
-      navigate('/admin');
+      navigate(destination, { replace: true });
     } catch (err) {
       sessionStorage.removeItem('adminToken');
       if (err.status === 401) {

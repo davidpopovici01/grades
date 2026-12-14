@@ -200,7 +200,13 @@ func (s *Server) notifyAdminQuestion(thread *DiscussionThread) {
 		log.Printf("admin notification for thread %d failed: %v", thread.ID, err)
 		return
 	}
-	if !created || s.ntfy == nil {
+	if created {
+		s.queueAdminQuestion(thread)
+	}
+}
+
+func (s *Server) queueAdminQuestion(thread *DiscussionThread) {
+	if s.ntfy == nil {
 		return
 	}
 	courseName := ""

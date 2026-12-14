@@ -15,6 +15,7 @@ export function AdminNotifications({ onSelectCourse }) {
   const panelRef = useRef(null);
   const requestVersion = useRef(0);
   const mutationVersion = useRef(0);
+  const mutationPending = useRef(0);
   const navigate = useNavigate();
 
   const load = useCallback(async (showLoading = false) => {
@@ -26,15 +27,15 @@ export function AdminNotifications({ onSelectCourse }) {
     }
     try {
       const result = await getAdminNotifications();
-      if (request !== requestVersion.current || mutation !== mutationVersion.current) return;
+      if (request !== requestVersion.current || mutation !== mutationVersion.current || mutationPending.current > 0) return;
       setNotifications(result.notifications);
       setUnread(result.unreadCount);
       setError('');
     } catch (err) {
-      if (request !== requestVersion.current || mutation !== mutationVersion.current) return;
+      if (request !== requestVersion.current || mutation !== mutationVersion.current || mutationPending.current > 0) return;
       setError(discussionError(err, 'Could not load notifications.'));
     } finally {
-      if (showLoading && request === requestVersion.current) setLoading(false);
+      if (request === requestVersion.current) setLoading(false);
     }
   }, []);
 
@@ -92,6 +93,7 @@ export function AdminNotifications({ onSelectCourse }) {
   const markRead = async (notification) => {
     if (notification.readAt) return;
     mutationVersion.current += 1;
+    mutationPending.current += 1;
     setPending(notification.id);
     try {
       const result = await markAdminNotificationRead(notification.id);
@@ -103,6 +105,7 @@ export function AdminNotifications({ onSelectCourse }) {
     } catch (err) {
       setError(discussionError(err, 'Could not mark notification read.'));
     } finally {
+      mutationPending.current -= 1;
       setPending(null);
     }
   };
@@ -125,20 +128,22 @@ export function AdminNotifications({ onSelectCourse }) {
   const readAll = async () => {
     if (pending !== null) return;
     mutationVersion.current += 1;
+    mutationPending.current += 1;
     setPending('all');
+    let completed = false;
     try {
-      const result = await markAllAdminNotificationsRead();
+      await markAllAdminNotificationsRead();
       mutationVersion.current += 1;
-      const readAt = new Date().toISOString();
-      setNotifications((current) => current.map((item) => ({ ...item, readAt: item.readAt || readAt })));
-      setUnread(Number(result?.unreadCount ?? 0));
+      completed = true;
       setError('');
     } catch (err) {
       setError(discussionError(err, 'Could not mark notifications read.'));
     } finally {
+      mutationPending.current -= 1;
       setPending(null);
       panelRef.current?.focus();
     }
+    if (completed) await load();
   };
 
   return (

@@ -173,6 +173,10 @@ func TestAdminQuestionNotificationsLifecycle(t *testing.T) {
 	if afterDelete.UnreadCount != 0 || afterDelete.Notifications == nil || len(afterDelete.Notifications) != 0 {
 		t.Fatalf("course deletion left notifications: %+v", afterDelete)
 	}
+	created, err := server.store.CreateAdminQuestionNotification(thread)
+	if err != nil || created {
+		t.Fatalf("deleted course accepted a late notification: created=%v err=%v", created, err)
+	}
 	var rows int
 	if err := server.store.db.QueryRow(`SELECT COUNT(*) FROM admin_notifications`).Scan(&rows); err != nil {
 		t.Fatal(err)
@@ -205,21 +209,22 @@ func TestAdminNotificationUnreadCountExceedsHistoryLimit(t *testing.T) {
 	}
 }
 
-func TestQuestionCreationSurvivesAdminNotificationFailure(t *testing.T) {
+func TestQuestionCreationRollsBackWhenAdminNotificationFails(t *testing.T) {
 	server, handler, john, _ := newDiscussionTestServer(t)
 	if _, err := server.store.db.Exec(`DROP TABLE admin_notifications`); err != nil {
 		t.Fatal(err)
 	}
 	rec := discussionStudentRequest(t, handler, john, http.MethodPost, "/api/discussions", map[string]any{
-		"courseYearId": 1, "termId": 1, "kind": "question", "title": "Still committed", "body": "Question body",
+		"courseYearId": 1, "termId": 1, "kind": "question", "title": "Atomic notification", "body": "Question body",
 	})
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("notification failure rolled back question: %d %s", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("notification failure did not roll back question: %d %s", rec.Code, rec.Body.String())
 	}
-	thread := decodeDiscussionObject(t, rec, "thread")
-	id := int64(thread["id"].(float64))
-	stored, err := server.store.DiscussionThread(id)
-	if err != nil || stored == nil {
-		t.Fatalf("committed question missing after notification failure: %v", err)
+	var count int
+	if err := server.store.db.QueryRow(`SELECT COUNT(*) FROM discussion_threads`).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 0 {
+		t.Fatalf("question committed without its admin notification")
 	}
 }

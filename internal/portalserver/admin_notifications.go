@@ -50,20 +50,29 @@ func (s *Store) migrateAdminNotifications() error {
 	return nil
 }
 
-// CreateAdminQuestionNotification records a question after its thread commits.
-// The bool is false when this thread/event was already recorded.
-func (s *Store) CreateAdminQuestionNotification(thread *DiscussionThread) (bool, error) {
-	result, err := s.db.Exec(`INSERT INTO admin_notifications
+func createAdminQuestionNotification(db dbtx, thread *DiscussionThread, createdAt string) (bool, error) {
+	result, err := db.Exec(`INSERT INTO admin_notifications
 		(thread_id, course_year_id, term_id, kind, title, author_label, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?)
+		SELECT ?, ?, ?, ?, ?, ?, ?
+		WHERE EXISTS (
+			SELECT 1 FROM discussion_threads t
+			JOIN published_courses c ON c.course_year_id = t.course_year_id AND c.term_id = t.term_id
+			WHERE t.id = ?
+		)
 		ON CONFLICT(thread_id, kind) DO NOTHING`,
 		thread.ID, thread.CourseYearID, thread.TermID, adminNotificationNewQuestion,
-		thread.Title, thread.AuthorName, discussionNow())
+		thread.Title, thread.AuthorName, createdAt, thread.ID)
 	if err != nil {
 		return false, err
 	}
 	affected, err := result.RowsAffected()
 	return affected == 1, err
+}
+
+// CreateAdminQuestionNotification records a question if its thread and course still exist.
+// The bool is false when this thread/event was already recorded or no longer exists.
+func (s *Store) CreateAdminQuestionNotification(thread *DiscussionThread) (bool, error) {
+	return createAdminQuestionNotification(s.db, thread, discussionNow())
 }
 
 // ListAdminNotifications returns the newest 200 rows and the count of all unread rows.

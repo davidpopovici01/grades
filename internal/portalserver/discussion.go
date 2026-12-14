@@ -546,7 +546,7 @@ func (s *Server) createDiscussionThread(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	if !thread.Teacher && thread.Kind == discussionQuestion {
-		s.notifyAdminQuestion(thread)
+		s.queueAdminQuestion(thread)
 	}
 	if thread.Kind == discussionAnnouncement && thread.ScheduledAt == nil && !thread.Pending {
 		s.notifyAnnouncement(thread)

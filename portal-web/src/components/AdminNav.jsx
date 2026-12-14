@@ -25,7 +25,7 @@ export function AdminNav({ courses, selectedKey, onSelectCourse, wide = false, c
 
   const selectCourse = (key) => {
     onSelectCourse(key);
-    if (/^\/admin\/discussion\/\d+/.test(location.pathname)) navigate('/admin/discussion');
+    if (/^\/admin\/discussion\/\d+/.test(location.pathname)) navigate('/admin/discussion', { replace: true });
   };
 
   return (

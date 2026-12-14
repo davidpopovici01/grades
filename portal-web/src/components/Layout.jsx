@@ -30,7 +30,7 @@ export function Layout({ user, onLogout, courses, selectedCourseKey, onSelectCou
 
   const selectCourse = (key) => {
     onSelectCourse(key);
-    if (/^\/discussion\/\d+/.test(location.pathname)) navigate('/discussion');
+    if (/^\/discussion\/\d+/.test(location.pathname)) navigate('/discussion', { replace: true });
   };
 
   return (

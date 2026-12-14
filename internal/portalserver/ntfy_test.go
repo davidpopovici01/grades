@@ -268,12 +268,16 @@ func TestNTFYTimeoutDoesNotBlockCommittedQuestion(t *testing.T) {
 
 func TestNTFYBoundedQueueAndCleanShutdown(t *testing.T) {
 	started := make(chan struct{}, 1)
+	release := make(chan struct{})
 	receiver := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		select {
 		case started <- struct{}{}:
 		default:
 		}
-		time.Sleep(200 * time.Millisecond)
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		}
 	}))
 	defer receiver.Close()
 	publisher, err := newNTFYPublisher(receiver.URL, "", "")
@@ -296,6 +300,7 @@ func TestNTFYBoundedQueueAndCleanShutdown(t *testing.T) {
 	if publisher.enqueue(ntfyEvent{threadID: 999}) {
 		t.Fatal("full ntfy queue accepted another event")
 	}
+	close(release)
 
 	closed := make(chan struct{})
 	go func() {
