@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { cardClass, cardPaddingClass, dangerTextButtonClass, inputClass, primaryButtonClass, selectClass } from '../ui';
 
 function formatPercent(value) {
   if (value === null || value === undefined || isNaN(value)) return '—';
@@ -267,44 +268,44 @@ export function WhatIfStudio({ grades }) {
   return (
     <div className="space-y-6">
       {/* Projected Total */}
-      <div className="bg-white rounded-xl border border-gray-200 p-6 shadow-sm">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className={`${cardClass} ${cardPaddingClass}`}>
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="text-lg font-semibold text-gray-900">What-If Studio</h2>
             <p className="text-sm text-gray-500">See how future assignments affect your grade</p>
           </div>
-          <div className="flex items-center justify-between sm:justify-end gap-6" aria-live="polite">
-            <div className="text-right">
-              <div className="text-xl font-semibold text-gray-700">{formatPercent(currentTotal)}</div>
-              <div className="text-xs text-gray-500 uppercase tracking-wide">Current</div>
+          <div className="grid w-full grid-cols-3 gap-2 sm:flex sm:w-auto sm:items-center sm:justify-end sm:gap-6" aria-live="polite">
+            <div className="min-w-0 text-left sm:text-right">
+              <div className="text-lg font-semibold text-gray-700 sm:text-xl">{formatPercent(currentTotal)}</div>
+              <div className="text-[10px] uppercase tracking-wide text-gray-500 sm:text-xs">Current</div>
             </div>
-            <div className="text-right">
-              <div className="text-3xl font-bold text-blue-700">{formatPercent(projectedTotal)}</div>
-              <div className="text-xs text-gray-500 uppercase tracking-wide">Projected</div>
+            <div className="min-w-0 text-left sm:text-right">
+              <div className="text-xl font-bold text-blue-700 sm:text-3xl">{formatPercent(projectedTotal)}</div>
+              <div className="text-[10px] uppercase tracking-wide text-gray-500 sm:text-xs">Projected</div>
             </div>
-            <div className="text-right">
-              <div className={`text-lg font-semibold ${totalChange > 0 ? 'text-green-600' : totalChange < 0 ? 'text-red-600' : 'text-gray-700'}`}>
+            <div className="min-w-0 text-left sm:text-right">
+              <div className={`text-base font-semibold sm:text-lg ${totalChange > 0 ? 'text-green-600' : totalChange < 0 ? 'text-red-600' : 'text-gray-700'}`}>
                 {formatPointChange(totalChange)}
               </div>
-              <div className="text-xs text-gray-500 uppercase tracking-wide">Change</div>
+              <div className="text-[10px] uppercase tracking-wide text-gray-500 sm:text-xs">Change</div>
             </div>
           </div>
         </div>
       </div>
 
       {/* Add Scenario */}
-      <form onSubmit={addScenario} noValidate className="bg-white rounded-xl border border-gray-200 p-6 shadow-sm">
-        <h3 className="font-semibold text-gray-800 mb-4">Add Scenario Assignment</h3>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      <form onSubmit={addScenario} noValidate className={`${cardClass} ${cardPaddingClass}`}>
+        <h3 className="mb-4 font-semibold text-gray-800">Add Scenario Assignment</h3>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <label className="block">
-            <span className="block mb-1 text-xs font-medium text-gray-600">Category</span>
+            <span className="mb-1 block text-xs font-medium text-gray-600">Category</span>
             <select
               value={selectedCategory}
               onChange={(e) => {
                 setSelectedCategory(e.target.value);
                 setFormError('');
               }}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className={selectClass}
             >
               {scenarioCategories.map((cat) => (
                 <option key={cat.categoryId} value={cat.categoryId}>
@@ -314,17 +315,17 @@ export function WhatIfStudio({ grades }) {
             </select>
           </label>
           <label className="block">
-            <span className="block mb-1 text-xs font-medium text-gray-600">Title (optional)</span>
+            <span className="mb-1 block text-xs font-medium text-gray-600">Title (optional)</span>
             <input
               type="text"
               placeholder="Scenario 1"
               value={scenarioTitle}
               onChange={(e) => setScenarioTitle(e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className={inputClass}
             />
           </label>
           <label className="block">
-            <span className="block mb-1 text-xs font-medium text-gray-600">Max points</span>
+            <span className="mb-1 block text-xs font-medium text-gray-600">Max points</span>
             <input
               type="number"
               min="0.01"
@@ -335,11 +336,11 @@ export function WhatIfStudio({ grades }) {
                 setScenarioMax(e.target.value);
                 setFormError('');
               }}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className={inputClass}
             />
           </label>
           <label className="block">
-            <span className="block mb-1 text-xs font-medium text-gray-600">Expected score</span>
+            <span className="mb-1 block text-xs font-medium text-gray-600">Expected score</span>
             <input
               type="number"
               min="0"
@@ -351,7 +352,7 @@ export function WhatIfStudio({ grades }) {
                 setScenarioScore(e.target.value);
                 setFormError('');
               }}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className={inputClass}
             />
           </label>
         </div>
@@ -359,7 +360,7 @@ export function WhatIfStudio({ grades }) {
         <button
           type="submit"
           disabled={!selectedCategory}
-          className="mt-3 bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 px-4 rounded-lg transition disabled:opacity-50 disabled:cursor-not-allowed text-sm"
+          className={`${primaryButtonClass} mt-3`}
         >
           Add Scenario
         </button>
@@ -367,41 +368,41 @@ export function WhatIfStudio({ grades }) {
 
       {/* Scenario List */}
       {scenarios.length > 0 && (
-        <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-          <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between gap-4">
+        <div className={`${cardClass} overflow-hidden`}>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 px-4 py-4 sm:px-6">
             <h3 className="font-semibold text-gray-800">Scenario Assignments</h3>
             <button
               type="button"
               onClick={clearScenarios}
-              className="text-sm font-medium text-red-600 hover:text-red-700"
+              className={dangerTextButtonClass}
             >
               Clear all
             </button>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="w-full min-w-[36rem] text-sm">
               <thead className="bg-gray-50 text-gray-600">
                 <tr>
-                  <th className="text-left px-6 py-3 font-medium">Title</th>
-                  <th className="text-left px-6 py-3 font-medium">Category</th>
-                  <th className="text-right px-6 py-3 font-medium">Max</th>
-                  <th className="text-right px-6 py-3 font-medium">%</th>
-                  <th className="text-right px-6 py-3 font-medium"></th>
+                  <th className="px-4 py-3 text-left font-medium sm:px-6">Title</th>
+                  <th className="px-4 py-3 text-left font-medium sm:px-6">Category</th>
+                  <th className="whitespace-nowrap px-4 py-3 text-right font-medium sm:px-6">Max</th>
+                  <th className="px-4 py-3 text-right font-medium sm:px-6">%</th>
+                  <th className="px-4 py-3 text-right font-medium sm:px-6"></th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
                 {scenarios.map((s) => (
                   <tr key={s.id} className="bg-blue-50/50">
-                    <td className="px-6 py-3 font-medium text-gray-900">{s.title}</td>
-                    <td className="px-6 py-3 text-gray-600">{s.categoryName}</td>
-                    <td className="px-6 py-3 text-right">{s.maxPoints}</td>
-                    <td className="px-6 py-3 text-right font-medium">
+                    <td className="px-4 py-3 font-medium text-gray-900 sm:px-6">{s.title}</td>
+                    <td className="px-4 py-3 text-gray-600 sm:px-6">{s.categoryName}</td>
+                    <td className="whitespace-nowrap px-4 py-3 text-right sm:px-6">{s.maxPoints}</td>
+                    <td className="whitespace-nowrap px-4 py-3 text-right font-medium sm:px-6">
                       {s._percent !== null ? formatPercent(s._percent) : '—'}
                     </td>
-                    <td className="px-6 py-3 text-right">
+                    <td className="whitespace-nowrap px-4 py-3 text-right sm:px-6">
                       <button
                         onClick={() => removeScenario(s.id)}
-                        className="text-red-600 hover:text-red-700 text-xs font-medium"
+                        className={`${dangerTextButtonClass} text-xs`}
                       >
                         Remove
                       </button>
@@ -415,24 +416,24 @@ export function WhatIfStudio({ grades }) {
       )}
 
       {/* Projected Categories */}
-      <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-        <div className="px-6 py-4 border-b border-gray-100">
+      <div className={`${cardClass} overflow-hidden`}>
+        <div className="border-b border-gray-100 px-4 py-4 sm:px-6">
           <h3 className="font-semibold text-gray-800">Projected Categories</h3>
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="w-full min-w-[32rem] text-sm">
             <thead className="bg-gray-50 text-gray-600">
               <tr>
-                <th className="text-left px-6 py-3 font-medium">Category</th>
-                <th className="text-right px-6 py-3 font-medium">Weight</th>
-                <th className="text-right px-6 py-3 font-medium">Original</th>
-                <th className="text-right px-6 py-3 font-medium">Projected</th>
+                <th className="px-4 py-3 text-left font-medium sm:px-6">Category</th>
+                <th className="px-4 py-3 text-right font-medium sm:px-6">Weight</th>
+                <th className="px-4 py-3 text-right font-medium sm:px-6">Original</th>
+                <th className="px-4 py-3 text-right font-medium sm:px-6">Projected</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
               {projectedCategories.map((cat) => (
                 <tr key={cat.categoryId}>
-                  <td className="px-6 py-3">
+                  <td className="px-4 py-3 sm:px-6">
                     {cat.categoryName}
                     {cat.dropLowest > 0 && (
                       <span className="ml-2 text-xs text-gray-400">
@@ -440,18 +441,18 @@ export function WhatIfStudio({ grades }) {
                       </span>
                     )}
                     {cat._scenarioCount > 0 && (
-                      <span className="ml-2 text-xs text-blue-600 font-medium">
+                      <span className="ml-2 text-xs font-medium text-blue-600">
                         +{cat._scenarioCount} scenario{cat._scenarioCount > 1 ? 's' : ''}
                       </span>
                     )}
                   </td>
-                  <td className="px-6 py-3 text-right">
+                  <td className="whitespace-nowrap px-4 py-3 text-right sm:px-6">
                     {cat.weightLabel || '—'}
                   </td>
-                  <td className="px-6 py-3 text-right text-gray-500">
+                  <td className="whitespace-nowrap px-4 py-3 text-right text-gray-500 sm:px-6">
                     {cat._baseScore !== null ? formatPercent(cat._baseScore) : '—'}
                   </td>
-                  <td className="px-6 py-3 text-right font-medium">
+                  <td className="whitespace-nowrap px-4 py-3 text-right font-medium sm:px-6">
                     {cat._score !== null ? (
                       <span className={cat._score > (cat._baseScore || 0) ? 'text-green-600' : cat._score < (cat._baseScore || 0) ? 'text-red-600' : 'text-gray-900'}>
                         {formatPercent(cat._score)}

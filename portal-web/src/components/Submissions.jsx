@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { getSubmissions, getSubmissionDetail, uploadSubmissionSlot, deleteSubmissionSlot, downloadSubmissionSlot, submitSubmission, runMyTests, getSubmissionFileText, downloadSubmissionFile, assignmentResourceDownloadURL } from '../api';
 import { formatSize, isViewable } from '../format';
 import { resolveCourse } from '../hooks/useCourseSelection';
+import { buttonClass, cardClass, dangerTextButtonClass, neutralTextButtonClass, primaryButtonClass, successButtonClass, textButtonClass } from '../ui';
 import { TestRunStatus } from './TestRunStatus';
 
 const LANG_BADGE = {
@@ -394,7 +395,7 @@ function AssignmentCard({ assignment }) {
   };
 
   return (
-    <div className="px-6 py-4 space-y-3">
+    <div className="px-4 py-4 space-y-3 sm:px-6">
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="font-medium text-gray-900">{summary.title}</h3>
         <LanguageBadge language={summary.language} />
@@ -432,8 +433,8 @@ function AssignmentCard({ assignment }) {
       )}
 
       {(summary.resources || []).length > 0 && (
-        <div className="border border-gray-200 rounded-lg overflow-hidden">
-          <h4 className="px-3 py-2 bg-gray-50 border-b border-gray-200 text-xs font-semibold uppercase tracking-wide text-gray-500">
+        <div className="overflow-hidden rounded-lg border border-gray-200">
+          <h4 className="border-b border-gray-200 bg-gray-50 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-gray-500">
             Resources
           </h4>
           <div className="divide-y divide-gray-100">
@@ -442,10 +443,10 @@ function AssignmentCard({ assignment }) {
                 key={file.name}
                 href={assignmentResourceDownloadURL(summary.id, file.name)}
                 download={file.name}
-                className="flex items-center justify-between gap-3 px-3 py-2 hover:bg-gray-50 transition"
+                className="flex flex-col gap-1 px-3 py-2 transition hover:bg-gray-50 sm:flex-row sm:items-center sm:justify-between sm:gap-3"
               >
-                <span className="text-sm font-medium text-blue-700 break-all">{file.name}</span>
-                <span className="text-xs text-gray-400 whitespace-nowrap">
+                <span className="min-w-0 break-all text-sm font-medium text-blue-700">{file.name}</span>
+                <span className="whitespace-nowrap text-xs text-gray-400">
                   {formatSize(file.size)} · {new Date(file.modified).toLocaleDateString()}
                 </span>
               </a>
@@ -458,18 +459,18 @@ function AssignmentCard({ assignment }) {
         <div className="text-xs text-gray-500">
           Last submitted {new Date(summary.latestSubmission.submittedAt).toLocaleString()}
           {summary.latestSubmission.isLate && (
-            <span className="ml-1 px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 font-medium">late</span>
+            <span className="ml-1 rounded bg-amber-50 px-1.5 py-0.5 font-medium text-amber-700">late</span>
           )}
         </div>
       )}
 
       {error && (
-        <div className="text-sm text-red-700 bg-red-50 border border-red-200 px-3 py-2 rounded-lg">
+        <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
           {error}
         </div>
       )}
       {notice && (
-        <div className="text-sm text-green-700 bg-green-50 border border-green-200 px-3 py-2 rounded-lg">
+        <div className="rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-700">
           {notice}
         </div>
       )}
@@ -483,33 +484,33 @@ function AssignmentCard({ assignment }) {
           return (
             <div
               key={name}
-              className="flex flex-wrap items-center justify-between gap-2 border border-gray-200 rounded-lg px-3 py-2"
+              className="flex flex-col gap-2 rounded-lg border border-gray-200 px-3 py-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between"
             >
-              <div className="flex flex-wrap items-center gap-2 min-w-0">
-                <code className="px-1.5 py-0.5 bg-gray-50 border border-gray-200 rounded text-xs text-gray-700">
+              <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto">
+                <code className="max-w-full break-all rounded border border-gray-200 bg-gray-50 px-1.5 py-0.5 text-xs text-gray-700">
                   {name}
                 </code>
                 <SlotStatus state={state} size={size} />
                 {state === 'staged' && actualName && actualName !== parts.key && (
-                  <span className="text-xs text-gray-400">({actualName})</span>
+                  <span className="break-all text-xs text-gray-400">({actualName})</span>
                 )}
                 {slotErrors[name] && (
-                  <span className="text-xs text-red-600">{slotErrors[name]}</span>
+                  <span className="break-words text-xs text-red-600">{slotErrors[name]}</span>
                 )}
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto">
                 {state === 'staged' && !picked && (
                   <>
                     <button
                       onClick={() => onSlotDownload(parts.key)}
-                      className="text-xs text-blue-600 hover:text-blue-700 font-medium"
+                      className={`${textButtonClass} text-xs`}
                     >
                       Download
                     </button>
                     <button
                       onClick={() => onSlotRemove(parts.key)}
                       disabled={slotBusy !== null}
-                      className="text-xs text-red-600 hover:text-red-700 font-medium"
+                      className={`${dangerTextButtonClass} text-xs`}
                     >
                       Remove
                     </button>
@@ -518,7 +519,7 @@ function AssignmentCard({ assignment }) {
                 {state === 'submitted' && !picked && submittedName && (
                   <button
                     onClick={() => onFileDownload(summary.latestSubmission.id, submittedName)}
-                    className="text-xs text-blue-600 hover:text-blue-700 font-medium"
+                    className={`${textButtonClass} text-xs`}
                   >
                     Download
                   </button>
@@ -535,11 +536,11 @@ function AssignmentCard({ assignment }) {
                 />
                 {picked ? (
                   <>
-                    <span className="text-xs text-gray-500 max-w-40 truncate">{picked.name}</span>
+                    <span className="w-full min-w-0 break-all text-xs text-gray-500 sm:w-auto sm:max-w-40">{picked.name}</span>
                     <button
                       onClick={() => onSlotUpload(name, parts.key)}
                       disabled={!summary.isOpen || slotBusy !== null || testing}
-                      className="px-3 py-1 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 disabled:opacity-50 transition"
+                      className={primaryButtonClass}
                     >
                       {slotBusy === name ? 'Uploading...' : 'Upload'}
                     </button>
@@ -548,7 +549,7 @@ function AssignmentCard({ assignment }) {
                   <button
                     onClick={() => slotInputs.current[name]?.click()}
                     disabled={!summary.isOpen || slotBusy !== null || testing}
-                    className="px-3 py-1 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50 transition"
+                    className={buttonClass}
                   >
                     {state === 'missing' ? 'Choose File' : 'Replace'}
                   </button>
@@ -564,7 +565,7 @@ function AssignmentCard({ assignment }) {
           onClick={() => onSubmit(false)}
           disabled={!canSubmit || submitting || testing || slotBusy !== null}
           title={canSubmit ? 'Record the submission with the staged files' : summary.latestSubmission ? 'Stage at least one changed file first' : 'Stage all required files first'}
-          className="px-3 py-1.5 text-sm font-medium text-white bg-green-600 rounded-lg hover:bg-green-700 disabled:opacity-50 transition"
+          className={successButtonClass}
         >
           {submitting ? 'Submitting...' : summary.latestSubmission ? 'Submit New Version' : 'Submit'}
         </button>
@@ -584,7 +585,7 @@ function AssignmentCard({ assignment }) {
               onClick={() => onSubmitAndTest(false)}
               disabled={submitting || testing || cooldown > 0 || slotBusy !== null}
               title="Record the staged files as a new submission and run the public tests on it"
-              className="px-3 py-1.5 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 disabled:opacity-50 transition"
+              className={primaryButtonClass}
             >
               {submitting ? 'Submitting...' : testing ? 'Testing...' : cooldown > 0 ? `Submit and Test (${cooldown}s)` : 'Submit and Test'}
             </button>
@@ -593,7 +594,7 @@ function AssignmentCard({ assignment }) {
               onClick={onTest}
               disabled={testDisabled}
               title={!summary.latestSubmission ? 'Upload your files first' : ''}
-              className="px-3 py-1.5 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 disabled:opacity-50 transition"
+              className={primaryButtonClass}
             >
               {testing ? 'Testing...' : cooldown > 0 ? `Test (${cooldown}s)` : 'Test'}
             </button>
@@ -601,15 +602,15 @@ function AssignmentCard({ assignment }) {
         )}
         <button
           onClick={toggleHistory}
-          className="px-3 py-1.5 text-sm font-medium text-gray-600 hover:text-gray-900"
+          className={neutralTextButtonClass}
         >
           {historyOpen ? 'Hide History' : 'History'}
         </button>
       </div>
 
       {hasTests && (
-        <div className="border border-gray-200 rounded-lg px-4 py-3 space-y-2">
-          <div className="flex items-center gap-2">
+        <div className="space-y-2 rounded-lg border border-gray-200 px-3 py-3 sm:px-4">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-semibold uppercase tracking-wide text-gray-500">
               Tests
             </span>
@@ -635,12 +636,12 @@ function AssignmentCard({ assignment }) {
               <div className="divide-y divide-gray-100">
                 {latestRuns.map((run, idx) => (
                   <div key={`${run.testName}-${idx}`} className="py-1.5 text-sm">
-                    <div className="flex items-center justify-between">
-                      <span className="text-gray-700">{run.testName}</span>
+                    <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+                      <span className="min-w-0 break-words text-gray-700">{run.testName}</span>
                       <TestRunStatus run={run} />
                     </div>
                     {run.output && (
-                      <pre className="mt-1 max-h-48 overflow-auto text-xs bg-gray-50 border border-gray-100 rounded p-2 whitespace-pre-wrap break-all font-mono text-gray-800">
+                      <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-all rounded border border-gray-100 bg-gray-50 p-2 font-mono text-xs text-gray-800">
                         {run.output}
                       </pre>
                     )}
@@ -658,12 +659,12 @@ function AssignmentCard({ assignment }) {
       )}
 
       {historyOpen && (
-        <div className="border-t border-gray-100 pt-3 space-y-3">
+        <div className="space-y-3 border-t border-gray-100 pt-3">
           {!detail ? (
             <div className="text-sm text-gray-400">Loading...</div>
           ) : (
             <div>
-              <div className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-1">
+              <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-gray-500">
                 Attempts ({(detail.submissions || []).length})
               </div>
               {(detail.submissions || []).length === 0 ? (
@@ -672,10 +673,10 @@ function AssignmentCard({ assignment }) {
                 <div className="divide-y divide-gray-100">
                   {(detail.submissions || []).map((s) => (
                     <div key={s.id} className="py-1.5 text-sm">
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <span className="text-gray-700">{new Date(s.submittedAt).toLocaleString()}</span>
                         {s.isLate && (
-                          <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 text-xs font-medium">
+                          <span className="rounded bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-700">
                             late · capped at {s.capPercent}%
                           </span>
                         )}
@@ -686,25 +687,25 @@ function AssignmentCard({ assignment }) {
                           return (
                             <div key={f.name}>
                               <div className="flex flex-wrap items-center gap-2">
-                                <code className="text-xs text-gray-700">{f.name}</code>
-                                <span className="text-xs text-gray-400">{formatSize(f.size)}</span>
+                                <code className="min-w-0 break-all text-xs text-gray-700">{f.name}</code>
+                                <span className="whitespace-nowrap text-xs text-gray-400">{formatSize(f.size)}</span>
                                 {isViewable(f.name) && (
                                   <button
                                     onClick={() => toggleFileView(s.id, f.name)}
-                                    className="text-xs text-blue-600 hover:text-blue-700 font-medium"
+                                    className={`${textButtonClass} text-xs`}
                                   >
                                     {viewing[key] ? 'Hide' : 'View'}
                                   </button>
                                 )}
                                 <button
                                   onClick={() => onFileDownload(s.id, f.name)}
-                                  className="text-xs text-blue-600 hover:text-blue-700 font-medium"
+                                  className={`${textButtonClass} text-xs`}
                                 >
                                   Download
                                 </button>
                               </div>
                               {viewing[key] && (
-                                <pre className="mt-1 max-h-96 overflow-auto text-xs bg-gray-50 border border-gray-200 rounded-lg p-3 whitespace-pre-wrap break-all font-mono text-gray-800">
+                                <pre className="mt-1 max-h-96 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-gray-200 bg-gray-50 p-3 font-mono text-xs text-gray-800">
                                   {viewing[key] === true ? 'Loading...' : viewing[key]}
                                 </pre>
                               )}
@@ -736,8 +737,8 @@ export function Submissions({ selectedCourseKey }) {
 
   if (error) {
     return (
-      <div className="text-center py-20">
-        <div className="text-red-600 mb-2">Failed to load submissions</div>
+      <div className="py-20 text-center">
+        <div className="mb-2 text-red-600">Failed to load submissions</div>
         <div className="text-sm text-gray-500">{error}</div>
       </div>
     );
@@ -745,7 +746,7 @@ export function Submissions({ selectedCourseKey }) {
 
   if (!courses) {
     return (
-      <div className="text-center py-20">
+      <div className="py-20 text-center">
         <div className="text-gray-500">Loading...</div>
       </div>
     );
@@ -753,7 +754,7 @@ export function Submissions({ selectedCourseKey }) {
 
   if (courses.length === 0) {
     return (
-      <div className="text-center py-20">
+      <div className="py-20 text-center">
         <div className="text-gray-500">No assignments posted yet.</div>
       </div>
     );
@@ -763,15 +764,15 @@ export function Submissions({ selectedCourseKey }) {
 
   return (
     <div className="space-y-6">
-      <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-        <div className="px-6 py-4 border-b border-gray-100">
+      <div className={`${cardClass} overflow-hidden`}>
+        <div className="border-b border-gray-100 px-4 py-4 sm:px-6">
           <h2 className="font-semibold text-gray-800">{course.courseName}</h2>
           <div className="text-sm text-gray-500">
             {course.courseYearName ? `${course.courseYearName} · ` : ''}{course.termName}
           </div>
         </div>
         {(course.assignments || []).length === 0 ? (
-          <div className="px-6 py-4 text-sm text-gray-400">No assignments for this course.</div>
+          <div className="px-4 py-4 text-sm text-gray-400 sm:px-6">No assignments for this course.</div>
         ) : (
           <div className="divide-y divide-gray-100">
             {course.assignments.map((assignment) => (

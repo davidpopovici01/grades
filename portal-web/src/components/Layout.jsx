@@ -1,4 +1,5 @@
 import { Link, useLocation } from 'react-router-dom';
+import { pageClass, widePageClass } from '../ui';
 import { CourseSelect } from './CourseSelect';
 import { DiscussionNotifications } from './DiscussionNotifications';
 
@@ -22,23 +23,23 @@ export function Layout({ user, onLogout, courses, selectedCourseKey, onSelectCou
   const discussionPage = location.pathname.startsWith('/discussion');
 
   const navClass = (active) =>
-    `whitespace-nowrap px-3 py-1.5 rounded-md transition ${
+    `inline-flex min-h-11 items-center whitespace-nowrap rounded-md px-3 py-1.5 transition sm:min-h-9 ${
       active ? 'bg-blue-50 text-blue-700 font-medium' : 'text-gray-600 hover:text-gray-900'
     }`;
 
   return (
     <div className="min-h-screen bg-gray-50">
       {user && (
-        <nav className="bg-white shadow-sm border-b border-gray-200" aria-label="Student portal">
-          <div className={`${discussionPage ? 'max-w-7xl' : 'max-w-5xl'} mx-auto px-4 py-3`}>
+        <nav className="border-b border-gray-200 bg-white shadow-sm" aria-label="Student portal">
+          <div className={`${discussionPage ? widePageClass : pageClass} py-3`}>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <span className="font-semibold text-gray-800">Grades Portal</span>
-              <div className="flex flex-wrap items-center justify-end gap-2 text-sm sm:gap-3">
+              <div className="flex w-full min-w-0 flex-wrap items-center justify-end gap-2 text-sm sm:w-auto sm:gap-3">
                 <CourseSelect courses={courses} value={selectedCourseKey} onChange={onSelectCourse} />
                 {user.username !== 'demo' && <DiscussionNotifications onSelectCourse={onSelectCourse} />}
-                <Link to="/change-password" className="text-gray-600 hover:text-gray-900">Change Password</Link>
+                <Link to="/change-password" className="inline-flex min-h-11 items-center text-gray-600 hover:text-gray-900 sm:min-h-9">Change Password</Link>
                 <span className="hidden text-gray-500 sm:inline">{user.username}</span>
-                <button onClick={onLogout} className="text-red-600 hover:text-red-700 font-medium">Sign Out</button>
+                <button onClick={onLogout} className="inline-flex min-h-11 items-center font-medium text-red-600 hover:text-red-700 sm:min-h-9">Sign Out</button>
               </div>
             </div>
             <div className="mt-2 flex gap-1 overflow-x-auto pb-1 text-sm sm:gap-2">
@@ -51,7 +52,7 @@ export function Layout({ user, onLogout, courses, selectedCourseKey, onSelectCou
           </div>
         </nav>
       )}
-      <main className={`${discussionPage ? 'max-w-7xl sm:px-6' : 'max-w-5xl'} mx-auto px-4 py-6`}>
+      <main className={`${discussionPage ? widePageClass : pageClass} py-6`}>
         {children}
       </main>
     </div>

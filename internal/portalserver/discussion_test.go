@@ -1188,3 +1188,85 @@ func TestDiscussionTeacherDisplayNameAndEmojiReactions(t *testing.T) {
 		t.Fatalf("demo reacted to discussion: %d %s", rec.Code, rec.Body.String())
 	}
 }
+
+func TestDiscussionUnreadAndUnansweredFeed(t *testing.T) {
+	_, handler, john, jane := newDiscussionTestServer(t)
+	unansweredID := createDiscussionForTest(t, handler, john, map[string]any{"title": "Unanswered question"})
+	commentedID := createDiscussionForTest(t, handler, john, map[string]any{"title": "Comment only"})
+	createEntryForTest(t, handler, jane, commentedID, "comment", "A clarification, not an answer", false)
+	answeredID := createDiscussionForTest(t, handler, john, map[string]any{"title": "Answered question"})
+	createEntryForTest(t, handler, jane, answeredID, "answer", "This resolves it", false)
+	privateID := createDiscussionForTest(t, handler, john, map[string]any{"title": "Private question", "private": true})
+	hiddenID := createDiscussionForTest(t, handler, john, map[string]any{"title": "Hidden question"})
+	rec := adminRequest(t, handler, http.MethodPatch, fmt.Sprintf("/api/admin/discussions/%d", hiddenID), map[string]any{"hidden": true})
+	if rec.Code != http.StatusOK {
+		t.Fatal(rec.Body.String())
+	}
+	announcementID := createAdminDiscussionForTest(t, handler, map[string]any{"kind": "announcement", "title": "Visible announcement"})
+	createAdminDiscussionForTest(t, handler, map[string]any{
+		"kind": "announcement", "title": "Future announcement",
+		"scheduledAt": time.Now().UTC().Add(time.Hour).Format(time.RFC3339),
+	})
+
+	feedIDs := func(path string) map[int64]bool {
+		t.Helper()
+		rec := discussionStudentRequest(t, handler, jane, http.MethodGet, path, nil)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET %s: %d %s", path, rec.Code, rec.Body.String())
+		}
+		var response struct {
+			Threads []struct {
+				ID int64 `json:"id"`
+			} `json:"threads"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &response); err != nil {
+			t.Fatal(err)
+		}
+		ids := map[int64]bool{}
+		for _, thread := range response.Threads {
+			ids[thread.ID] = true
+		}
+		return ids
+	}
+
+	ids := feedIDs("/api/discussions?courseYearId=1&termId=1&kind=question&unanswered=true&limit=100")
+	if !ids[unansweredID] || !ids[commentedID] || ids[answeredID] {
+		t.Fatalf("unanswered filter IDs = %v", ids)
+	}
+	for _, excluded := range []int64{privateID, hiddenID} {
+		if ids[excluded] {
+			t.Fatalf("unanswered filter exposed thread %d", excluded)
+		}
+	}
+
+	ids = feedIDs("/api/discussions?courseYearId=1&termId=1&kind=announcement&unread=true&limit=100")
+	if !ids[announcementID] || len(ids) != 1 {
+		t.Fatalf("unread announcement IDs = %v, want only %d", ids, announcementID)
+	}
+	rec = discussionStudentRequest(t, handler, jane, http.MethodGet, fmt.Sprintf("/api/discussions/%d", announcementID), nil)
+	if rec.Code != http.StatusOK {
+		t.Fatal(rec.Body.String())
+	}
+	ids = feedIDs("/api/discussions?courseYearId=1&termId=1&kind=announcement&unread=true&limit=100")
+	if ids[announcementID] {
+		t.Fatal("announcement remained unread after detail GET")
+	}
+
+	ids = feedIDs("/api/discussions?courseYearId=1&termId=1&kind=question&unread=true&limit=100")
+	if !ids[unansweredID] || !ids[commentedID] || !ids[answeredID] {
+		t.Fatalf("initial unread question IDs = %v", ids)
+	}
+	rec = discussionStudentRequest(t, handler, jane, http.MethodGet, fmt.Sprintf("/api/discussions/%d", unansweredID), nil)
+	if rec.Code != http.StatusOK {
+		t.Fatal(rec.Body.String())
+	}
+	ids = feedIDs("/api/discussions?courseYearId=1&termId=1&kind=question&unread=true&limit=100")
+	if ids[unansweredID] {
+		t.Fatal("question remained unread after detail GET")
+	}
+	createEntryForTest(t, handler, john, unansweredID, "comment", "New activity", false)
+	ids = feedIDs("/api/discussions?courseYearId=1&termId=1&kind=question&unread=true&limit=100")
+	if !ids[unansweredID] {
+		t.Fatal("new reply did not make read question unread again")
+	}
+}

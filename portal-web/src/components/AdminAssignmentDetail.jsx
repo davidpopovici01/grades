@@ -34,6 +34,7 @@ import {
 } from '../api';
 import { formatSize, isViewable } from '../format';
 import { useCourseSelection } from '../hooks/useCourseSelection';
+import { buttonClass, cardClass, cardPaddingClass, dangerTextButtonClass, inputClass, pageClass, primaryButtonClass, textButtonClass } from '../ui';
 import { AdminNav } from './AdminNav';
 import { TestRunStatus } from './TestRunStatus';
 
@@ -636,8 +637,6 @@ export function AdminAssignmentDetail() {
     );
   }
 
-  const inputClass =
-    'px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500';
   // JPlag is unavailable for generic file submissions; the diff check covers them.
   const isFilesAssignment = assignment.language === 'files';
   const activePlagTool = isFilesAssignment ? 'diff' : plagTool;
@@ -655,7 +654,7 @@ export function AdminAssignmentDetail() {
         onSelectCourse={setSelectedKey}
         crumb={assignment.title}
       />
-      <main className="max-w-5xl mx-auto px-4 py-6 space-y-4">
+      <main className={`${pageClass} space-y-4 py-6`}>
         {error && (
           <div className="text-sm text-red-700 bg-red-50 border border-red-200 px-3 py-2 rounded-lg">
             {error}
@@ -667,12 +666,12 @@ export function AdminAssignmentDetail() {
           </div>
         )}
 
-        <div className="bg-white rounded-xl border border-gray-200 p-6 shadow-sm space-y-3">
+        <div className={`${cardClass} ${cardPaddingClass} space-y-3`}>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-lg font-semibold text-gray-900">{assignment.title}</h2>
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <h2 className="break-words text-lg font-semibold text-gray-900">{assignment.title}</h2>
               <span
-                className={`px-2 py-0.5 rounded-full text-xs font-medium ${
+                className={`rounded-full px-2 py-0.5 text-xs font-medium ${
                   assignment.language === 'python'
                     ? 'bg-green-50 text-green-700'
                     : 'bg-blue-50 text-blue-700'
@@ -681,7 +680,7 @@ export function AdminAssignmentDetail() {
                 {assignment.language}
               </span>
               {!assignment.isOpen && (
-                <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-500">
+                <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-500">
                   Closed
                 </span>
               )}
@@ -689,7 +688,7 @@ export function AdminAssignmentDetail() {
             <Link
               to="/admin/submissions"
               state={{ editId: assignmentId }}
-              className="px-3 py-1.5 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition"
+              className={buttonClass}
             >
               Edit
             </Link>
@@ -700,64 +699,64 @@ export function AdminAssignmentDetail() {
             {' · '}Max {formatSize(assignment.maxFileBytes)} per file, {formatSize(assignment.maxTotalBytes)} total
           </div>
           <div className="flex flex-wrap items-center gap-1">
-            <span className="text-xs text-gray-400 mr-1">Required files:</span>
+            <span className="mr-1 text-xs text-gray-400">Required files:</span>
             {filenamesList(assignment.expectedFilenames).map((name) => (
-              <code key={name} className="px-1.5 py-0.5 bg-gray-50 border border-gray-200 rounded text-xs text-gray-700">
+              <code key={name} className="max-w-full break-all rounded border border-gray-200 bg-gray-50 px-1.5 py-0.5 text-xs text-gray-700">
                 {name}
               </code>
             ))}
           </div>
           {assignment.instructions && (
-            <p className="text-sm text-gray-600 whitespace-pre-wrap">{assignment.instructions}</p>
+            <p className="whitespace-pre-wrap text-sm text-gray-600">{assignment.instructions}</p>
           )}
         </div>
 
-        <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-          <div className="px-6 py-4 border-b border-gray-100">
+        <div className={`${cardClass} overflow-hidden`}>
+          <div className="border-b border-gray-100 px-4 py-4 sm:px-6">
             <h2 className="font-semibold text-gray-800">Resources</h2>
             <p className="mt-1 text-xs text-gray-500">
               Specifications, rubrics, and other files for students to download and read. Maximum 100 MB per file.
             </p>
           </div>
-          <div className="px-6 py-4 border-b border-gray-100 bg-gray-50 flex flex-wrap items-center gap-2">
+          <div className="flex flex-col gap-2 border-b border-gray-100 bg-gray-50 px-4 py-4 sm:flex-row sm:flex-wrap sm:items-center sm:px-6">
             <input
               ref={resourceFileInputRef}
               type="file"
               multiple
               onChange={(e) => setResourceFiles(Array.from(e.target.files || []))}
               disabled={uploadingResources}
-              className="text-sm text-gray-600"
+              className="w-full min-w-0 max-w-full text-sm text-gray-600 sm:w-auto"
             />
             <button
               onClick={uploadResources}
               disabled={uploadingResources || resourceFiles.length === 0}
-              className="px-3 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 disabled:opacity-50 transition"
+              className={primaryButtonClass}
             >
               {uploadingResources ? 'Uploading...' : 'Upload Resources'}
             </button>
           </div>
           {resources.length === 0 ? (
-            <div className="px-6 py-4 text-sm text-gray-400">No resources uploaded yet.</div>
+            <div className="px-4 py-4 text-sm text-gray-400 sm:px-6">No resources uploaded yet.</div>
           ) : (
             <div className="divide-y divide-gray-100">
               {resources.map((file) => (
-                <div key={file.name} className="px-6 py-3 flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <code className="text-sm text-gray-900 break-all">{file.name}</code>
-                    <span className="text-xs text-gray-400 whitespace-nowrap">
+                <div key={file.name} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:px-6">
+                  <div className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
+                    <code className="break-all text-sm text-gray-900">{file.name}</code>
+                    <span className="whitespace-nowrap text-xs text-gray-400">
                       {formatSize(file.size)} · {new Date(file.modified).toLocaleDateString()}
                     </span>
                   </div>
-                  <div className="flex items-center gap-3 shrink-0">
+                  <div className="flex flex-wrap items-center gap-2 sm:gap-3">
                     <button
                       onClick={() => downloadResource(file)}
-                      className="text-sm text-blue-600 hover:text-blue-700 font-medium"
+                      className={textButtonClass}
                     >
                       Download
                     </button>
                     <button
                       onClick={() => deleteResource(file)}
-                      className="text-sm text-red-600 hover:text-red-700 font-medium"
+                      className={dangerTextButtonClass}
                     >
                       Delete
                     </button>
@@ -769,11 +768,11 @@ export function AdminAssignmentDetail() {
         </div>
 
         {(assignment.language === 'java' || assignment.language === 'python') && (
-        <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-          <div className="px-6 py-4 border-b border-gray-100">
+        <div className={`${cardClass} overflow-hidden`}>
+          <div className="border-b border-gray-100 px-4 py-4 sm:px-6">
             <h2 className="font-semibold text-gray-800">Tests</h2>
           </div>
-          <div className="px-6 py-4 border-b border-gray-100 bg-gray-50 space-y-3">
+          <div className="space-y-3 border-b border-gray-100 bg-gray-50 px-4 py-4 sm:px-6">
             <p className="text-xs text-gray-500">
               Harness contract: the file runs in a folder next to the student's submitted files
               (Java harnesses are compiled together with the student's <code>.java</code> files;
@@ -820,7 +819,7 @@ check("handles negatives", calculator.add(-1, 1) == 0)`}
                 </div>
               )}
             </details>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
               <input
                 ref={testFileInputRef}
                 type="file"
@@ -828,9 +827,9 @@ check("handles negatives", calculator.add(-1, 1) == 0)`}
                 accept={assignment.language === 'java' ? '.java' : '.py'}
                 onChange={(e) => setTestFiles(Array.from(e.target.files || []))}
                 disabled={uploadingTest}
-                className="text-sm text-gray-600"
+                className="w-full min-w-0 max-w-full text-sm text-gray-600 sm:w-auto"
               />
-              <label className="flex items-center gap-1 text-sm text-gray-700">
+              <label className="flex min-h-11 items-center gap-1 text-sm text-gray-700 sm:min-h-9">
                 <input
                   type="radio"
                   name="visibility"
@@ -839,7 +838,7 @@ check("handles negatives", calculator.add(-1, 1) == 0)`}
                 />
                 Public
               </label>
-              <label className="flex items-center gap-1 text-sm text-gray-700">
+              <label className="flex min-h-11 items-center gap-1 text-sm text-gray-700 sm:min-h-9">
                 <input
                   type="radio"
                   name="visibility"
@@ -851,40 +850,40 @@ check("handles negatives", calculator.add(-1, 1) == 0)`}
               <button
                 onClick={uploadTest}
                 disabled={uploadingTest || testFiles.length === 0}
-                className="px-3 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 disabled:opacity-50 transition"
+                className={primaryButtonClass}
               >
                 {uploadingTest ? 'Uploading...' : 'Upload Tests'}
               </button>
             </div>
           </div>
           {tests.length === 0 ? (
-            <div className="px-6 py-4 text-sm text-gray-400">No tests uploaded yet.</div>
+            <div className="px-4 py-4 text-sm text-gray-400 sm:px-6">No tests uploaded yet.</div>
           ) : (
             <div className="divide-y divide-gray-100">
               {tests.map((test) => (
-                <div key={test.id} className="px-6 py-3">
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="text-sm font-medium text-gray-900 break-all">{test.filename || test.name}</span>
+                <div key={test.id} className="px-4 py-3 sm:px-6">
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
+                      <span className="break-all text-sm font-medium text-gray-900">{test.filename || test.name}</span>
                       <VisibilityBadge visibility={test.visibility} />
-                      <span className="text-xs text-gray-400">{formatSize(test.size)}</span>
+                      <span className="whitespace-nowrap text-xs text-gray-400">{formatSize(test.size)}</span>
                     </div>
-                    <div className="flex items-center gap-3 shrink-0">
+                    <div className="flex flex-wrap items-center gap-2 sm:gap-3">
                       <button
                         onClick={() => toggleTestView(test)}
-                        className="text-sm text-blue-600 hover:text-blue-700 font-medium"
+                        className={textButtonClass}
                       >
                         {testView[test.id] ? 'Hide' : 'View'}
                       </button>
                       <button
                         onClick={() => startTestEdit(test)}
-                        className="text-sm text-blue-600 hover:text-blue-700 font-medium"
+                        className={textButtonClass}
                       >
                         Edit
                       </button>
                       <button
                         onClick={() => deleteTest(test)}
-                        className="text-sm text-red-600 hover:text-red-700 font-medium"
+                        className={dangerTextButtonClass}
                       >
                         Delete
                       </button>
@@ -901,7 +900,7 @@ check("handles negatives", calculator.add(-1, 1) == 0)`}
                             ...prev,
                             [test.id]: { ...prev[test.id], filename: e.target.value },
                           }))}
-                          className={`${inputClass} mt-1 w-full font-mono`}
+                          className={`${inputClass} mt-1 font-mono`}
                         />
                       </label>
                       <textarea
@@ -911,21 +910,21 @@ check("handles negatives", calculator.add(-1, 1) == 0)`}
                           ...prev,
                           [test.id]: { ...prev[test.id], content: e.target.value },
                         }))}
-                        className="w-full text-xs bg-white border border-gray-300 rounded-lg p-3 font-mono text-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        className="w-full rounded-lg border border-gray-300 bg-white p-3 font-mono text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
                         spellCheck={false}
                       />
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <button
                           onClick={() => saveTestEdit(test)}
                           disabled={testSaving === test.id}
-                          className="px-3 py-1.5 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 disabled:opacity-50 transition"
+                          className={primaryButtonClass}
                         >
                           {testSaving === test.id ? 'Saving...' : 'Save'}
                         </button>
                         <button
                           onClick={() => cancelTestEdit(test)}
                           disabled={testSaving === test.id}
-                          className="px-3 py-1.5 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50 transition"
+                          className={buttonClass}
                         >
                           Cancel
                         </button>
@@ -934,7 +933,7 @@ check("handles negatives", calculator.add(-1, 1) == 0)`}
                     </div>
                   ) : (
                     testView[test.id] && (
-                      <pre className="mt-2 max-h-96 overflow-auto text-xs bg-gray-50 border border-gray-200 rounded-lg p-3 whitespace-pre-wrap break-all font-mono text-gray-800">
+                      <pre className="mt-2 max-h-96 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-gray-200 bg-gray-50 p-3 font-mono text-xs text-gray-800">
                         {testView[test.id] === true ? 'Loading...' : testView[test.id]}
                       </pre>
                     )
@@ -947,11 +946,11 @@ check("handles negatives", calculator.add(-1, 1) == 0)`}
         )}
 
         {(assignment.language === 'java' || assignment.language === 'python') && (
-        <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-          <div className="px-6 py-4 border-b border-gray-100 flex flex-wrap items-center justify-between gap-2">
+        <div className={`${cardClass} overflow-hidden`}>
+          <div className="flex flex-col gap-2 border-b border-gray-100 px-4 py-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:px-6">
             <h2 className="font-semibold text-gray-800">Sample Solution</h2>
-            <div className="flex items-center gap-2">
-              <label className={`px-3 py-1.5 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition cursor-pointer ${sampleUploading ? 'opacity-50' : ''}`}>
+            <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+              <label className={`${buttonClass} cursor-pointer ${sampleUploading ? 'opacity-50' : ''}`}>
                 <input
                   ref={sampleFileInputRef}
                   type="file"
@@ -964,27 +963,27 @@ check("handles negatives", calculator.add(-1, 1) == 0)`}
               </label>
               <button
                 onClick={() => setSampleEditor({ name: '', content: '', isNew: true })}
-                className="px-3 py-1.5 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition"
+                className={buttonClass}
               >
                 Add File
               </button>
               <button
                 onClick={runSample}
                 disabled={sampleRunning || (sampleFiles || []).length === 0}
-                className="px-3 py-1.5 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 disabled:opacity-50 transition"
+                className={primaryButtonClass}
               >
                 {sampleRunning ? 'Running...' : 'Run Tests on Sample'}
               </button>
             </div>
           </div>
-          <div className="px-6 py-3 border-b border-gray-100 bg-gray-50">
+          <div className="border-b border-gray-100 bg-gray-50 px-4 py-3 sm:px-6">
             <p className="text-xs text-gray-500">
               Files here act as a reference submission: "Run Tests on Sample" executes every test above
               against them and shows the full output, so you can verify your harnesses before students submit.
             </p>
           </div>
           {sampleEditor && (
-            <div className="px-6 py-4 border-b border-gray-100 space-y-2">
+            <div className="space-y-2 border-b border-gray-100 px-4 py-4 sm:px-6">
               {sampleEditor.isNew ? (
                 <input
                   type="text"
@@ -994,28 +993,28 @@ check("handles negatives", calculator.add(-1, 1) == 0)`}
                   className={inputClass}
                 />
               ) : (
-                <code className="text-xs text-gray-700">{sampleEditor.name}</code>
+                <code className="break-all text-xs text-gray-700">{sampleEditor.name}</code>
               )}
               <textarea
                 rows={14}
                 value={sampleEditor.content}
                 onChange={(e) => setSampleEditor((prev) => ({ ...prev, content: e.target.value }))}
                 placeholder={assignment.language === 'java' ? 'public class Welcome { ... }' : '# sample solution'}
-                className="w-full text-xs bg-white border border-gray-300 rounded-lg p-3 font-mono text-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full rounded-lg border border-gray-300 bg-white p-3 font-mono text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
                 spellCheck={false}
               />
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   onClick={saveSampleFile}
                   disabled={sampleSaving || !sampleEditor.name.trim()}
-                  className="px-3 py-1.5 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 disabled:opacity-50 transition"
+                  className={primaryButtonClass}
                 >
                   {sampleSaving ? 'Saving...' : 'Save'}
                 </button>
                 <button
                   onClick={() => setSampleEditor(null)}
                   disabled={sampleSaving}
-                  className="px-3 py-1.5 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50 transition"
+                  className={buttonClass}
                 >
                   Cancel
                 </button>
@@ -1023,25 +1022,25 @@ check("handles negatives", calculator.add(-1, 1) == 0)`}
             </div>
           )}
           {(sampleFiles || []).length === 0 ? (
-            <div className="px-6 py-4 text-sm text-gray-400">No sample files yet.</div>
+            <div className="px-4 py-4 text-sm text-gray-400 sm:px-6">No sample files yet.</div>
           ) : (
             <div className="divide-y divide-gray-100">
               {sampleFiles.map((file) => (
-                <div key={file.name} className="px-6 py-3 flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <code className="text-sm text-gray-900 break-all">{file.name}</code>
-                    <span className="text-xs text-gray-400">{formatSize(file.size)}</span>
+                <div key={file.name} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:px-6">
+                  <div className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
+                    <code className="break-all text-sm text-gray-900">{file.name}</code>
+                    <span className="whitespace-nowrap text-xs text-gray-400">{formatSize(file.size)}</span>
                   </div>
-                  <div className="flex items-center gap-3 shrink-0">
+                  <div className="flex flex-wrap items-center gap-2 sm:gap-3">
                     <button
                       onClick={() => editSampleFile(file)}
-                      className="text-sm text-blue-600 hover:text-blue-700 font-medium"
+                      className={textButtonClass}
                     >
                       Edit
                     </button>
                     <button
                       onClick={() => deleteSampleFile(file)}
-                      className="text-sm text-red-600 hover:text-red-700 font-medium"
+                      className={dangerTextButtonClass}
                     >
                       Delete
                     </button>
@@ -1051,7 +1050,7 @@ check("handles negatives", calculator.add(-1, 1) == 0)`}
             </div>
           )}
           {sampleResults && (
-            <div className="px-6 py-4 border-t border-gray-100 space-y-2">
+            <div className="space-y-2 border-t border-gray-100 px-4 py-4 sm:px-6">
               <div className="text-xs font-semibold uppercase tracking-wide text-gray-500">
                 Sample run results
               </div>
@@ -1059,14 +1058,14 @@ check("handles negatives", calculator.add(-1, 1) == 0)`}
                 <div className="text-sm text-gray-400">No tests to run.</div>
               ) : (
                 sampleResults.map((run) => (
-                  <div key={run.testId} className="bg-white border border-gray-200 rounded-lg px-3 py-2">
+                  <div key={run.testId} className="rounded-lg border border-gray-200 bg-white px-3 py-2">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-medium text-gray-900">{run.testName}</span>
+                      <span className="break-words text-sm font-medium text-gray-900">{run.testName}</span>
                       <VisibilityBadge visibility={run.visibility} />
                       <TestRunStatus run={run} />
                     </div>
                     {run.output && (
-                      <pre className="mt-2 max-h-48 overflow-auto text-xs bg-gray-50 border border-gray-100 rounded p-2 whitespace-pre-wrap break-all font-mono text-gray-800">
+                      <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-all rounded border border-gray-100 bg-gray-50 p-2 font-mono text-xs text-gray-800">
                         {run.output}
                       </pre>
                     )}
@@ -1078,10 +1077,10 @@ check("handles negatives", calculator.add(-1, 1) == 0)`}
         </div>
         )}
 
-        <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-          <div className="px-6 py-4 border-b border-gray-100 flex flex-wrap items-center justify-between gap-2">
+        <div className={`${cardClass} overflow-hidden`}>
+          <div className="flex flex-col gap-3 border-b border-gray-100 px-4 py-4 sm:px-6 lg:flex-row lg:flex-wrap lg:items-center lg:justify-between">
             <h2 className="font-semibold text-gray-800">Submissions</h2>
-            <div className="flex items-center gap-3">
+            <div className="flex w-full flex-wrap items-center gap-2 lg:w-auto lg:justify-end">
               {queue && (
                 <span className="text-xs text-gray-400">
                   Queue: {queue.depth} queued · {queue.running} running
@@ -1089,19 +1088,19 @@ check("handles negatives", calculator.add(-1, 1) == 0)`}
               )}
               <Link
                 to={`/admin/submissions/${assignmentId}/scan`}
-                className="px-3 py-1.5 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition"
+                className={buttonClass}
               >
                 Scan Code
               </Link>
               <button
                 onClick={loadStudents}
-                className="px-3 py-1.5 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition"
+                className={buttonClass}
               >
                 Refresh
               </button>
               <button
                 onClick={() => adminDownloadSubmissionsZip(assignmentId).catch((err) => setError(err.message))}
-                className="px-3 py-1.5 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition"
+                className={buttonClass}
               >
                 Download All (zip)
               </button>
@@ -1109,7 +1108,7 @@ check("handles negatives", calculator.add(-1, 1) == 0)`}
                 <button
                   onClick={runAll}
                   disabled={runningAll}
-                  className="px-3 py-1.5 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 disabled:opacity-50 transition"
+                  className={primaryButtonClass}
                 >
                   {runningAll ? 'Queueing...' : 'Run All Tests'}
                 </button>
@@ -1117,17 +1116,17 @@ check("handles negatives", calculator.add(-1, 1) == 0)`}
             </div>
           </div>
           {students.length === 0 ? (
-            <div className="px-6 py-12 text-center text-gray-500">No students in this course.</div>
+            <div className="px-4 py-12 text-center text-gray-500 sm:px-6">No students in this course.</div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="w-full min-w-[56rem] text-sm">
                 <thead className="bg-gray-50 text-gray-600">
                   <tr>
-                    <th className="text-left px-6 py-3 font-medium">Student</th>
-                    <th className="text-left px-6 py-3 font-medium">Latest Submission</th>
-                    <th className="text-left px-6 py-3 font-medium">Public</th>
-                    <th className="text-left px-6 py-3 font-medium">Secret</th>
-                    <th className="text-right px-6 py-3 font-medium"></th>
+                    <th className="px-4 py-3 text-left font-medium sm:px-6">Student</th>
+                    <th className="px-4 py-3 text-left font-medium sm:px-6">Latest Submission</th>
+                    <th className="px-4 py-3 text-left font-medium sm:px-6">Public</th>
+                    <th className="px-4 py-3 text-left font-medium sm:px-6">Secret</th>
+                    <th className="px-4 py-3 text-right font-medium sm:px-6"></th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
@@ -1135,7 +1134,7 @@ check("handles negatives", calculator.add(-1, 1) == 0)`}
                     const detail = expanded[student.studentId];
                     return [
                       <tr key={student.studentId} className="align-top">
-                        <td className="px-6 py-3">
+                        <td className="px-4 py-3 sm:px-6">
                           <div className="flex items-center gap-2 font-medium text-gray-900">
                             {student.firstName} {student.lastName}
                             {student.running && (
@@ -1147,14 +1146,14 @@ check("handles negatives", calculator.add(-1, 1) == 0)`}
                           </div>
                           <div className="text-xs text-gray-400">{student.username}</div>
                         </td>
-                        <td className="px-6 py-3">
+                        <td className="px-4 py-3 sm:px-6">
                           {student.latestSubmission ? (
-                            <div className="flex items-center gap-2">
-                              <span className="text-gray-600">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="whitespace-nowrap text-gray-600">
                                 {new Date(student.latestSubmission.submittedAt).toLocaleString()}
                               </span>
                               {student.latestSubmission.isLate && (
-                                <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 text-xs font-medium">
+                                <span className="whitespace-nowrap rounded bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-700">
                                   late · cap {student.latestSubmission.capPercent}%
                                 </span>
                               )}
@@ -1163,7 +1162,7 @@ check("handles negatives", calculator.add(-1, 1) == 0)`}
                             <span className="text-gray-400">—</span>
                           )}
                         </td>
-                        <td className="px-6 py-3">
+                        <td className="whitespace-nowrap px-4 py-3 sm:px-6">
                           {student.latestSubmission ? (
                             <span
                               title={`${student.publicPassed} passed, ${student.publicFailed} failed`}
@@ -1175,11 +1174,11 @@ check("handles negatives", calculator.add(-1, 1) == 0)`}
                             <span className="text-gray-400">—</span>
                           )}
                         </td>
-                        <td className="px-6 py-3">
+                        <td className="px-4 py-3 sm:px-6">
                           {student.latestSubmission ? (
                             <span
                               title={`${student.secretPassed} passed, ${student.secretFailed} failed`}
-                              className={`text-xs font-medium ${student.secretFailed > 0 ? 'text-amber-700' : 'text-green-700'}`}
+                              className={`whitespace-nowrap text-xs font-medium ${student.secretFailed > 0 ? 'text-amber-700' : 'text-green-700'}`}
                             >
                               {student.secretPassed} / {student.secretPassed + student.secretFailed}
                             </span>
@@ -1187,32 +1186,34 @@ check("handles negatives", calculator.add(-1, 1) == 0)`}
                             <span className="text-gray-400">—</span>
                           )}
                           {student.untested && student.latestSubmission && (
-                            <span className="ml-2 px-1.5 py-0.5 rounded bg-gray-100 text-gray-500 text-xs font-medium">
+                            <span className="ml-2 whitespace-nowrap rounded bg-gray-100 px-1.5 py-0.5 text-xs font-medium text-gray-500">
                               untested
                             </span>
                           )}
                         </td>
-                        <td className="px-6 py-3 text-right whitespace-nowrap">
-                          <button
-                            onClick={() => runForStudent(student.studentId)}
-                            disabled={!student.latestSubmission || runningStudent === student.studentId}
-                            className="text-blue-600 hover:text-blue-700 text-sm font-medium disabled:opacity-40 mr-3"
-                          >
-                            {runningStudent === student.studentId ? 'Queueing...' : 'Run'}
-                          </button>
-                          {student.latestSubmission && (
+                        <td className="whitespace-nowrap px-4 py-3 text-right sm:px-6">
+                          <div className="flex items-center justify-end gap-2">
                             <button
-                              onClick={() => toggleExpand(student)}
-                              className="text-gray-600 hover:text-gray-900 text-sm font-medium"
+                              onClick={() => runForStudent(student.studentId)}
+                              disabled={!student.latestSubmission || runningStudent === student.studentId}
+                              className={textButtonClass}
                             >
-                              {detail ? 'Hide' : 'Details'}
+                              {runningStudent === student.studentId ? 'Queueing...' : 'Run'}
                             </button>
-                          )}
+                            {student.latestSubmission && (
+                              <button
+                                onClick={() => toggleExpand(student)}
+                                className={buttonClass}
+                              >
+                                {detail ? 'Hide' : 'Details'}
+                              </button>
+                            )}
+                          </div>
                         </td>
                       </tr>,
                       detail ? (
                         <tr key={`${student.studentId}-detail`} className="bg-gray-50">
-                          <td colSpan={5} className="px-6 py-4">
+                          <td colSpan={5} className="px-4 py-4 sm:px-6">
                             {detail === 'loading' ? (
                               <div className="text-sm text-gray-400">Loading...</div>
                             ) : (
@@ -1232,21 +1233,21 @@ check("handles negatives", calculator.add(-1, 1) == 0)`}
           )}
         </div>
 
-        <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-          <div className="px-6 py-4 border-b border-gray-100 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-3">
+        <div className={`${cardClass} overflow-hidden`}>
+          <div className="flex flex-col gap-3 border-b border-gray-100 px-4 py-4 sm:px-6 lg:flex-row lg:flex-wrap lg:items-center lg:justify-between">
+            <div className="flex flex-wrap items-center gap-3">
               <h2 className="font-semibold text-gray-800">Plagiarism Check</h2>
               {!isFilesAssignment && (
-                <div className="flex rounded-lg border border-gray-200 overflow-hidden text-xs font-medium">
+                <div className="flex overflow-hidden rounded-lg border border-gray-200 text-xs font-medium">
                   <button
                     onClick={() => setPlagTool('jplag')}
-                    className={`px-3 py-1.5 transition ${activePlagTool === 'jplag' ? 'bg-blue-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}
+                    className={`min-h-11 px-3 py-1.5 transition sm:min-h-9 ${activePlagTool === 'jplag' ? 'bg-blue-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}
                   >
                     JPlag
                   </button>
                   <button
                     onClick={() => setPlagTool('diff')}
-                    className={`px-3 py-1.5 transition ${activePlagTool === 'diff' ? 'bg-blue-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}
+                    className={`min-h-11 px-3 py-1.5 transition sm:min-h-9 ${activePlagTool === 'diff' ? 'bg-blue-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}
                   >
                     Diff Check
                   </button>
@@ -1256,7 +1257,7 @@ check("handles negatives", calculator.add(-1, 1) == 0)`}
             <button
               onClick={() => startPlagiarism(activePlagTool)}
               disabled={plagStarting || activePlagStatus === 'queued' || activePlagStatus === 'running'}
-              className="px-3 py-1.5 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 disabled:opacity-50 transition"
+              className={primaryButtonClass}
             >
               {plagStarting
                 ? 'Queueing...'
@@ -1268,12 +1269,12 @@ check("handles negatives", calculator.add(-1, 1) == 0)`}
             </button>
           </div>
           {isFilesAssignment && (
-            <div className="px-6 py-2 border-b border-gray-100 text-xs text-gray-500">
+            <div className="border-b border-gray-100 px-4 py-2 text-xs text-gray-500 sm:px-6">
               JPlag is unavailable for generic file assignments; the built-in diff check compares them instead.
             </div>
           )}
           {activePlag?.run && (
-            <div className="px-6 py-3 border-b border-gray-100 text-xs text-gray-500">
+            <div className="border-b border-gray-100 px-4 py-3 text-xs text-gray-500 sm:px-6">
               Last run: {activePlag.run.status} · started {new Date(activePlag.run.createdAt).toLocaleString()}
               {activePlag.run.finishedAt ? ` · finished ${new Date(activePlag.run.finishedAt).toLocaleString()}` : ''}
               {activePlag.run.message && (
@@ -1283,13 +1284,13 @@ check("handles negatives", calculator.add(-1, 1) == 0)`}
                 <div className="mt-2 flex flex-wrap items-center gap-2">
                   <button
                     onClick={viewPlagReport}
-                    className="px-3 py-1.5 text-xs font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition"
+                    className={`${primaryButtonClass} text-xs`}
                   >
                     View Full Report
                   </button>
                   <button
                     onClick={() => adminDownloadPlagReport(assignmentId).catch((err) => setError(err.message))}
-                    className="px-3 py-1.5 text-xs font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition"
+                    className={`${buttonClass} text-xs`}
                   >
                     Download
                   </button>
@@ -1301,14 +1302,14 @@ check("handles negatives", calculator.add(-1, 1) == 0)`}
               )}
             </div>
           )}
-          <div className="px-6 py-4 border-b border-gray-100 bg-gray-50 space-y-2">
+          <div className="space-y-2 border-b border-gray-100 bg-gray-50 px-4 py-4 sm:px-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="text-xs font-semibold uppercase tracking-wide text-gray-500">
                 Base code (optional)
               </div>
               <button
                 onClick={() => setBasecodeEditor({ name: '', content: '', isNew: true })}
-                className="px-2 py-1 text-xs font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition"
+                className={`${buttonClass} text-xs`}
               >
                 Add File
               </button>
@@ -1328,27 +1329,27 @@ check("handles negatives", calculator.add(-1, 1) == 0)`}
                     className={inputClass}
                   />
                 ) : (
-                  <code className="text-xs text-gray-700">{basecodeEditor.name}</code>
+                  <code className="break-all text-xs text-gray-700">{basecodeEditor.name}</code>
                 )}
                 <textarea
                   rows={10}
                   value={basecodeEditor.content}
                   onChange={(e) => setBasecodeEditor((prev) => ({ ...prev, content: e.target.value }))}
-                  className="w-full text-xs bg-white border border-gray-300 rounded-lg p-3 font-mono text-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full rounded-lg border border-gray-300 bg-white p-3 font-mono text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
                   spellCheck={false}
                 />
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <button
                     onClick={saveBasecodeFile}
                     disabled={basecodeSaving || !basecodeEditor.name.trim()}
-                    className="px-3 py-1.5 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 disabled:opacity-50 transition"
+                    className={primaryButtonClass}
                   >
                     {basecodeSaving ? 'Saving...' : 'Save'}
                   </button>
                   <button
                     onClick={() => setBasecodeEditor(null)}
                     disabled={basecodeSaving}
-                    className="px-3 py-1.5 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50 transition"
+                    className={buttonClass}
                   >
                     Cancel
                   </button>
@@ -1359,23 +1360,23 @@ check("handles negatives", calculator.add(-1, 1) == 0)`}
               <div className="text-xs text-gray-400">No base code.</div>
             ) : (
               !basecodeEditor && (
-                <div className="space-y-1">
+                <div className="space-y-2">
                   {basecodeFiles.map((file) => (
-                    <div key={file.name} className="flex items-center justify-between gap-3">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <code className="text-xs text-gray-700 break-all">{file.name}</code>
-                        <span className="text-xs text-gray-400">{formatSize(file.size)}</span>
+                    <div key={file.name} className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+                      <div className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
+                        <code className="break-all text-xs text-gray-700">{file.name}</code>
+                        <span className="whitespace-nowrap text-xs text-gray-400">{formatSize(file.size)}</span>
                       </div>
-                      <div className="flex items-center gap-3 shrink-0">
+                      <div className="flex flex-wrap items-center gap-2 sm:gap-3">
                         <button
                           onClick={() => editBasecodeFile(file)}
-                          className="text-xs text-blue-600 hover:text-blue-700 font-medium"
+                          className={`${textButtonClass} text-xs`}
                         >
                           Edit
                         </button>
                         <button
                           onClick={() => deleteBasecodeFile(file)}
-                          className="text-xs text-red-600 hover:text-red-700 font-medium"
+                          className={`${dangerTextButtonClass} text-xs`}
                         >
                           Delete
                         </button>
@@ -1387,7 +1388,7 @@ check("handles negatives", calculator.add(-1, 1) == 0)`}
             )}
           </div>
           {pairs.length === 0 ? (
-            <div className="px-6 py-4 text-sm text-gray-400">
+            <div className="px-4 py-4 text-sm text-gray-400 sm:px-6">
               {activePlag?.run
                 ? activePlag.run.status === 'done'
                   ? 'No similar pairs found.'
@@ -1398,12 +1399,12 @@ check("handles negatives", calculator.add(-1, 1) == 0)`}
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="w-full min-w-[32rem] text-sm">
                 <thead className="bg-gray-50 text-gray-600">
                   <tr>
-                    <th className="text-left px-6 py-3 font-medium">Student A</th>
-                    <th className="text-left px-6 py-3 font-medium">Student B</th>
-                    <th className="text-right px-6 py-3 font-medium">Similarity</th>
+                    <th className="px-4 py-3 text-left font-medium sm:px-6">Student A</th>
+                    <th className="px-4 py-3 text-left font-medium sm:px-6">Student B</th>
+                    <th className="px-4 py-3 text-right font-medium sm:px-6">Similarity</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
@@ -1424,13 +1425,13 @@ check("handles negatives", calculator.add(-1, 1) == 0)`}
                             : undefined
                         }
                       >
-                        <td className={`px-6 py-3 ${hot ? 'text-red-700 font-medium' : 'text-gray-900'}`}>
+                        <td className={`px-4 py-3 sm:px-6 ${hot ? 'font-medium text-red-700' : 'text-gray-900'}`}>
                           {pair.nameA || pair.studentA}
                         </td>
-                        <td className={`px-6 py-3 ${hot ? 'text-red-700 font-medium' : 'text-gray-900'}`}>
+                        <td className={`px-4 py-3 sm:px-6 ${hot ? 'font-medium text-red-700' : 'text-gray-900'}`}>
                           {pair.nameB || pair.studentB}
                         </td>
-                        <td className={`px-6 py-3 text-right font-medium ${hot ? 'text-red-700' : 'text-gray-900'}`}>
+                        <td className={`whitespace-nowrap px-4 py-3 text-right font-medium sm:px-6 ${hot ? 'text-red-700' : 'text-gray-900'}`}>
                           {pct.toFixed(1)}%
                         </td>
                       </tr>
@@ -1483,7 +1484,7 @@ function SubmissionDetail({ detail, onDelete }) {
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div className="text-xs text-gray-500">
           Submitted {submission.submittedAt ? new Date(submission.submittedAt).toLocaleString() : '—'}
           {submission.isLate && ` · late (cap ${submission.capPercent}%)`}
@@ -1491,7 +1492,7 @@ function SubmissionDetail({ detail, onDelete }) {
         {onDelete && submission.id && (
           <button
             onClick={onDelete}
-            className="text-sm text-red-600 hover:text-red-700 font-medium"
+            className={`${dangerTextButtonClass} self-start sm:self-auto`}
           >
             Delete submission
           </button>
@@ -1499,41 +1500,41 @@ function SubmissionDetail({ detail, onDelete }) {
       </div>
 
       <div>
-        <div className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-1">Files</div>
+        <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-gray-500">Files</div>
         <div className="space-y-2">
           {files.map((f) => (
             <div key={f.name}>
               <div className="flex flex-wrap items-center gap-2">
-                <code className="text-xs text-gray-700">{f.name}</code>
-                <span className="text-xs text-gray-400">{formatSize(f.size)}</span>
+                <code className="min-w-0 break-all text-xs text-gray-700">{f.name}</code>
+                <span className="whitespace-nowrap text-xs text-gray-400">{formatSize(f.size)}</span>
                 {isViewable(f.name) && (
                   <button
                     onClick={() => toggleView(f.name)}
-                    className="text-xs text-blue-600 hover:text-blue-700 font-medium"
+                    className={`${textButtonClass} text-xs`}
                   >
                     {viewing[f.name] ? 'Hide' : 'View'}
                   </button>
                 )}
                 <button
                   onClick={() => download(f.name)}
-                  className="text-xs text-blue-600 hover:text-blue-700 font-medium"
+                  className={`${textButtonClass} text-xs`}
                 >
                   Download
                 </button>
               </div>
               {viewing[f.name] && (
-                <pre className="mt-1 max-h-96 overflow-auto text-xs bg-gray-50 border border-gray-200 rounded-lg p-3 whitespace-pre-wrap break-all font-mono text-gray-800">
+                <pre className="mt-1 max-h-96 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-gray-200 bg-gray-50 p-3 font-mono text-xs text-gray-800">
                   {viewing[f.name] === true ? 'Loading...' : viewing[f.name]}
                 </pre>
               )}
             </div>
           ))}
         </div>
-        {downloadError && <div className="text-xs text-red-600 mt-1">{downloadError}</div>}
+        {downloadError && <div className="mt-1 text-xs text-red-600">{downloadError}</div>}
       </div>
 
       <div>
-        <div className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-1">
+        <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-gray-500">
           Test Runs ({runs.length})
         </div>
         {runs.length === 0 ? (
@@ -1541,9 +1542,9 @@ function SubmissionDetail({ detail, onDelete }) {
         ) : (
           <div className="space-y-2">
             {runs.map((run) => (
-              <div key={run.id} className="bg-white border border-gray-200 rounded-lg px-3 py-2">
+              <div key={run.id} className="rounded-lg border border-gray-200 bg-white px-3 py-2">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-sm font-medium text-gray-900">{run.testName}</span>
+                  <span className="break-words text-sm font-medium text-gray-900">{run.testName}</span>
                   <VisibilityBadge visibility={run.visibility} />
                   <TestRunStatus run={run} />
                   <span className="text-xs text-gray-400">
@@ -1552,7 +1553,7 @@ function SubmissionDetail({ detail, onDelete }) {
                   </span>
                 </div>
                 {run.output && (
-                  <pre className="mt-2 max-h-48 overflow-auto text-xs bg-gray-50 border border-gray-100 rounded p-2 whitespace-pre-wrap">
+                  <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-all rounded border border-gray-100 bg-gray-50 p-2 font-mono text-xs">
                     {run.output}
                   </pre>
                 )}

@@ -12,6 +12,7 @@ import {
 } from '../api';
 import { formatSize } from '../format';
 import { useCourseSelection } from '../hooks/useCourseSelection';
+import { buttonClass, cardClass, dangerTextButtonClass, inputClass, neutralTextButtonClass, pageClass, primaryButtonClass } from '../ui';
 import { AdminNav } from './AdminNav';
 
 const EMPTY_FORM = {
@@ -224,14 +225,12 @@ export function AdminSubmissions() {
     );
   }
 
-  const inputClass =
-    'w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500';
-  const labelClass = 'block text-sm font-medium text-gray-700 mb-1';
+  const labelClass = 'mb-1 block text-sm font-medium text-gray-700';
 
   return (
     <div className="min-h-screen bg-gray-50">
       <AdminNav courses={courses} selectedKey={selectedKey} onSelectCourse={setSelectedKey} />
-      <main className="max-w-5xl mx-auto px-4 py-6 space-y-4">
+      <main className={`${pageClass} space-y-4 py-6`}>
         {error && (
           <div className="text-sm text-red-700 bg-red-50 border border-red-200 px-3 py-2 rounded-lg">
             {error}
@@ -250,14 +249,14 @@ export function AdminSubmissions() {
           </div>
         )}
 
-        <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-          <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between">
+        <div className={`${cardClass} overflow-hidden`}>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 px-4 py-4 sm:px-6">
             <h2 className="font-semibold text-gray-800">Code Submission Assignments</h2>
             {!formOpen && (
               <button
                 onClick={startCreate}
                 disabled={!selected}
-                className="px-3 py-1.5 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 disabled:opacity-50 transition"
+                className={primaryButtonClass}
               >
                 New Assignment
               </button>
@@ -265,7 +264,7 @@ export function AdminSubmissions() {
           </div>
 
           {formOpen && (
-            <div className="px-6 py-4 border-b border-gray-100 bg-gray-50 space-y-3">
+            <div className="space-y-3 border-b border-gray-100 bg-gray-50 px-4 py-4 sm:px-6">
               <h3 className="text-sm font-semibold text-gray-700">
                 {editingId ? 'Edit Assignment' : 'New Assignment'}
               </h3>
@@ -377,7 +376,7 @@ export function AdminSubmissions() {
                   className={inputClass}
                 />
               </div>
-              <label className="flex items-center gap-2 text-sm text-gray-700">
+              <label className="flex min-h-11 items-center gap-2 text-sm text-gray-700 sm:min-h-9">
                 <input
                   type="checkbox"
                   checked={form.isOpen}
@@ -386,17 +385,17 @@ export function AdminSubmissions() {
                 />
                 Open for submissions
               </label>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <button
                   onClick={saveForm}
                   disabled={saving}
-                  className="px-3 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 disabled:opacity-50 transition"
+                  className={primaryButtonClass}
                 >
                   {saving ? 'Saving...' : editingId ? 'Save Changes' : 'Create Assignment'}
                 </button>
                 <button
                   onClick={() => { setFormOpen(false); setEditingId(null); setForm(EMPTY_FORM); }}
-                  className="px-3 py-2 text-sm font-medium text-gray-600 hover:text-gray-900"
+                  className={neutralTextButtonClass}
                 >
                   Cancel
                 </button>
@@ -405,7 +404,7 @@ export function AdminSubmissions() {
           )}
 
           {assignments.length === 0 ? (
-            <div className="px-6 py-12 text-center text-gray-500">
+            <div className="px-4 py-12 text-center text-gray-500 sm:px-6">
               No submission assignments for this course yet.
             </div>
           ) : (
@@ -413,15 +412,15 @@ export function AdminSubmissions() {
               {assignments.map((assignment) => (
                 <div
                   key={assignment.id}
-                  className={`px-6 py-4 flex items-center justify-between gap-3 transition-colors ${
+                  className={`flex flex-col gap-3 px-4 py-4 transition-colors sm:px-6 lg:flex-row lg:items-center lg:justify-between ${
                     assignment.completed ? 'bg-green-50' : ''
                   }`}
                 >
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-medium text-gray-900">{assignment.title}</span>
+                      <span className="break-words font-medium text-gray-900">{assignment.title}</span>
                       <span
-                        className={`px-2 py-0.5 rounded-full text-xs font-medium ${
+                        className={`rounded-full px-2 py-0.5 text-xs font-medium ${
                           assignment.language === 'python'
                             ? 'bg-green-50 text-green-700'
                             : assignment.language === 'java'
@@ -432,12 +431,12 @@ export function AdminSubmissions() {
                         {assignment.language}
                       </span>
                       {!assignment.isOpen && (
-                        <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-500">
+                        <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-500">
                           Closed
                         </span>
                       )}
                     </div>
-                    <div className="text-sm text-gray-500 mt-0.5">
+                    <div className="mt-0.5 text-sm text-gray-500">
                       {assignment.dueAt
                         ? `Due ${new Date(assignment.dueAt).toLocaleString()}`
                         : 'No due date'}
@@ -450,8 +449,8 @@ export function AdminSubmissions() {
                         ` · ${formatSize(assignment.totalBytes)} total`}
                     </div>
                   </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <label className="flex items-center gap-2 mr-2 text-sm font-medium text-gray-700 whitespace-nowrap">
+                  <div className="flex w-full min-w-0 flex-wrap items-center gap-2 lg:w-auto lg:justify-end">
+                    <label className="mr-0 flex min-h-11 items-center gap-2 whitespace-nowrap text-sm font-medium text-gray-700 sm:min-h-9 lg:mr-2">
                       <input
                         type="checkbox"
                         checked={assignment.completed === true}
@@ -463,25 +462,25 @@ export function AdminSubmissions() {
                     </label>
                     <Link
                       to={`/admin/submissions/${assignment.id}`}
-                      className="px-3 py-1.5 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition"
+                      className={primaryButtonClass}
                     >
                       Manage
                     </Link>
                     <button
                       onClick={() => startEdit(assignment)}
-                      className="px-3 py-1.5 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition"
+                      className={buttonClass}
                     >
                       Edit
                     </button>
                     <button
                       onClick={() => clearSubmissions(assignment)}
-                      className="px-3 py-1.5 text-sm font-medium text-red-600 hover:text-red-700"
+                      className={dangerTextButtonClass}
                     >
                       Clear submissions
                     </button>
                     <button
                       onClick={() => deleteAssignment(assignment)}
-                      className="px-3 py-1.5 text-sm font-medium text-red-600 hover:text-red-700"
+                      className={dangerTextButtonClass}
                     >
                       Delete
                     </button>

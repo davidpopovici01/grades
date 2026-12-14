@@ -6,7 +6,6 @@ import {
   deleteDiscussionEntry,
   endorseDiscussionEntry,
   getDiscussion,
-  markDiscussionRead,
   moderateDiscussion,
   restoreDiscussion,
   restoreDiscussionEntry,
@@ -31,7 +30,7 @@ import { DiscussionReactions } from './DiscussionReactions';
 import { DiscussionBadge, DiscussionError, DiscussionLoading, discussionButtonClass } from './DiscussionUI';
 import { MarkdownContent } from './MarkdownContent';
 
-export function DiscussionThread({ course, threadId, admin, readOnly, categories, refreshVersion = 0, onChanged, onEdit }) {
+export function DiscussionThread({ course, threadId, admin, readOnly, categories, refreshVersion = 0, onChanged, onEdit, onRead, showBackLink = true }) {
   const [detail, setDetail] = useState(null);
   const [error, setError] = useState('');
   const [actionError, setActionError] = useState('');
@@ -43,12 +42,13 @@ export function DiscussionThread({ course, threadId, admin, readOnly, categories
     .then((data) => {
       setDetail(data);
       setError('');
+      if (!admin && !readOnly) onRead?.(data.thread.id || threadId, data.thread.lastActivityAt);
       return data;
     })
     .catch((err) => {
       setError(discussionError(err, 'Could not load this discussion.'));
       throw err;
-    }), [course, threadId, admin]);
+    }), [course, threadId, admin, readOnly, onRead]);
 
   useEffect(() => {
     let active = true;
@@ -57,11 +57,11 @@ export function DiscussionThread({ course, threadId, admin, readOnly, categories
         if (!active) return;
         setDetail(data);
         setError('');
-        if (!admin && !readOnly) markDiscussionRead(threadId).catch(() => {});
+        if (!admin && !readOnly) onRead?.(data.thread.id || threadId, data.thread.lastActivityAt);
       })
       .catch((err) => active && setError(discussionError(err, 'Could not load this discussion.')));
     return () => { active = false; };
-  }, [course, threadId, admin, readOnly, refreshVersion]);
+  }, [course, threadId, admin, readOnly, refreshVersion, onRead]);
 
   const run = async (promise, message = 'Discussion updated.') => {
     setActionError('');
@@ -121,9 +121,9 @@ export function DiscussionThread({ course, threadId, admin, readOnly, categories
   };
 
   return (
-    <div className="space-y-5">
-      <Link to={admin ? '/admin/discussion' : '/discussion'} className="inline-flex items-center gap-2 text-sm font-medium text-blue-700 hover:underline lg:hidden">← Back to all posts</Link>
-      <article className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm sm:p-6">
+    <div className="min-w-0 space-y-5">
+      {showBackLink && <Link to={admin ? '/admin/discussion' : '/discussion'} className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-blue-700 hover:underline lg:hidden">← Back to all posts</Link>}
+      <article className="min-w-0 rounded-xl border border-gray-200 bg-white p-4 shadow-sm sm:p-6">
         <div className="flex flex-wrap items-center gap-2">
           <DiscussionBadge tone={thread.type === 'announcement' ? 'amber' : thread.type === 'poll' ? 'violet' : 'blue'}>{discussionType(thread)}</DiscussionBadge>
           {(thread.category?.name || thread.categoryName || categories.find((category) => String(category.id) === String(thread.categoryId))?.name) && <DiscussionBadge>{thread.category?.name || thread.categoryName || categories.find((category) => String(category.id) === String(thread.categoryId))?.name}</DiscussionBadge>}
@@ -135,7 +135,7 @@ export function DiscussionThread({ course, threadId, admin, readOnly, categories
           {thread.deleted && <DiscussionBadge tone="red">Deleted</DiscussionBadge>}
           {thread.scheduledAt && new Date(thread.scheduledAt) > new Date() && <DiscussionBadge tone="blue">Scheduled {formatDiscussionDate(thread.scheduledAt)}</DiscussionBadge>}
         </div>
-        <h1 ref={headingRef} tabIndex={-1} className="mt-4 text-2xl font-bold leading-tight text-gray-950">{thread.title}</h1>
+        <h1 ref={headingRef} tabIndex={-1} className="mt-4 break-words text-2xl font-bold leading-tight text-gray-950 [overflow-wrap:anywhere]">{thread.title}</h1>
         <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-gray-500">
           <span className="font-medium text-gray-700">{discussionAuthor(thread, admin)}</span>
           {thread.teacher && <DiscussionBadge tone="amber">Teacher</DiscussionBadge>}
@@ -145,7 +145,7 @@ export function DiscussionThread({ course, threadId, admin, readOnly, categories
 
         {thread.duplicateTargetId && <div className="mt-4 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800">Marked as a duplicate. <Link to={`${admin ? '/admin' : ''}/discussion/${thread.duplicateTargetId}`} className="font-medium underline">Open the canonical discussion</Link>.</div>}
         {(admin || thread.mine) && thread.moderationFeedback && <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"><span className="font-semibold">Moderation feedback:</span> {thread.moderationFeedback}</div>}
-        <MarkdownContent className="mt-5">{thread.body}</MarkdownContent>
+        <MarkdownContent className="mt-5 min-w-0 break-words [overflow-wrap:anywhere]">{thread.body}</MarkdownContent>
         <DiscussionAttachments attachments={thread.attachments || []} admin={admin} />
         {thread.poll && <DiscussionPoll key={thread.poll.id || thread.id} poll={thread.poll} threadId={thread.id} admin={admin} readOnly={readOnly || locked} onVote={(id, optionIds) => run(voteDiscussionPoll(id, optionIds, admin), 'Your vote was recorded.')} />}
 

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { adminGetPairDiff } from '../api';
+import { cardClass, textButtonClass, widePageClass } from '../ui';
 
 // changedSpan finds the differing middle of two lines via common prefix and
 // suffix, for highlighting inside a "changed" row.
@@ -36,14 +37,14 @@ const rowStyles = {
 
 function DiffFile({ file }) {
   return (
-    <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-      <div className="px-4 py-3 border-b border-gray-100 flex items-center justify-between gap-2">
-        <code className="text-sm text-gray-800 break-all">{file.name}</code>
-        <div className="flex items-center gap-2 shrink-0">
+    <div className={`${cardClass} overflow-hidden`}>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 px-4 py-3">
+        <code className="min-w-0 break-all text-sm text-gray-800">{file.name}</code>
+        <div className="flex flex-wrap items-center gap-2">
           {file.onlyIn && (
             <span className="text-xs text-gray-400">only in {file.onlyIn === 'a' ? 'student A' : 'student B'}</span>
           )}
-          <span className="text-xs font-medium text-gray-700">{(file.similarity * 100).toFixed(1)}%</span>
+          <span className="whitespace-nowrap text-xs font-medium text-gray-700">{(file.similarity * 100).toFixed(1)}%</span>
         </div>
       </div>
       {file.tooLarge ? (
@@ -52,23 +53,23 @@ function DiffFile({ file }) {
         </div>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full text-xs font-mono">
+          <table className="w-full min-w-[64rem] table-fixed text-xs font-mono">
             <tbody>
               {(file.rows || []).map((row, idx) => {
                 const styles = rowStyles[row.tag] || rowStyles.same;
                 const span = row.tag === 'changed' ? changedSpan(row.left, row.right) : null;
                 return (
                   <tr key={idx}>
-                    <td className="w-10 px-2 py-0.5 text-right text-gray-400 select-none border-r border-gray-100">
+                    <td className="w-10 select-none border-r border-gray-100 px-2 py-0.5 text-right text-gray-400">
                       {row.leftNo || ''}
                     </td>
-                    <td className={`px-3 py-0.5 whitespace-pre-wrap break-all ${styles.left}`}>
+                    <td className={`whitespace-pre-wrap break-words px-3 py-0.5 ${styles.left}`}>
                       <HighlightedLine text={row.left} span={span?.left} tone="bg-red-200 rounded-sm" />
                     </td>
-                    <td className="w-10 px-2 py-0.5 text-right text-gray-400 select-none border-r border-gray-100">
+                    <td className="w-10 select-none border-r border-gray-100 px-2 py-0.5 text-right text-gray-400">
                       {row.rightNo || ''}
                     </td>
-                    <td className={`px-3 py-0.5 whitespace-pre-wrap break-all ${styles.right}`}>
+                    <td className={`whitespace-pre-wrap break-words px-3 py-0.5 ${styles.right}`}>
                       <HighlightedLine text={row.right} span={span?.right} tone="bg-green-200 rounded-sm" />
                     </td>
                   </tr>
@@ -119,9 +120,9 @@ export function AdminPlagPairDiff() {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <main className="max-w-6xl mx-auto px-4 py-6 space-y-4">
+      <main className={`${widePageClass} space-y-4 py-6`}>
         <div className="flex items-center justify-between gap-2">
-          <Link to={`/admin/submissions/${id}`} className="text-sm text-blue-600 hover:text-blue-700 font-medium">
+          <Link to={`/admin/submissions/${id}`} className={textButtonClass}>
             &larr; Back to assignment
           </Link>
         </div>

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { cardClass, cardPaddingClass, inputClass, primaryButtonClass } from '../ui';
 
 export function ChangePassword({ onChanged }) {
   const [currentPassword, setCurrentPassword] = useState('');
@@ -47,57 +48,57 @@ export function ChangePassword({ onChanged }) {
   };
 
   return (
-    <div className="max-w-md mx-auto">
-      <div className="bg-white rounded-xl border border-gray-200 p-6 shadow-sm">
-        <h2 className="text-lg font-semibold text-gray-900 mb-1">Change Password</h2>
-        <p className="text-sm text-gray-500 mb-5">
+    <div className="w-full">
+      <div className={`${cardClass} ${cardPaddingClass}`}>
+        <h2 className="mb-1 text-lg font-semibold text-gray-900">Change Password</h2>
+        <p className="mb-5 text-sm text-gray-500">
           Choose a new password. If you forget it, ask your teacher to reset it.
         </p>
 
         {success && (
-          <div className="mb-4 text-sm text-green-700 bg-green-50 px-3 py-2 rounded-lg">
+          <div className="mb-4 rounded-lg bg-green-50 px-3 py-2 text-sm text-green-700">
             Password changed successfully!
           </div>
         )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Current Password</label>
+            <label className="mb-1 block text-sm font-medium text-gray-700">Current Password</label>
             <input
               type="password"
               value={currentPassword}
               onChange={(e) => setCurrentPassword(e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
+              className={inputClass}
               required
             />
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">New Password</label>
+            <label className="mb-1 block text-sm font-medium text-gray-700">New Password</label>
             <input
               type="password"
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
+              className={inputClass}
               minLength={8}
               required
             />
-            <p className="text-xs text-gray-400 mt-1">Minimum 8 characters</p>
+            <p className="mt-1 text-xs text-gray-400">Minimum 8 characters</p>
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Confirm New Password</label>
+            <label className="mb-1 block text-sm font-medium text-gray-700">Confirm New Password</label>
             <input
               type="password"
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
+              className={inputClass}
               required
             />
           </div>
 
           {error && (
-            <div className="text-sm text-red-600 bg-red-50 px-3 py-2 rounded-lg">
+            <div className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">
               {error}
             </div>
           )}
@@ -105,7 +106,7 @@ export function ChangePassword({ onChanged }) {
           <button
             type="submit"
             disabled={loading}
-            className="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium py-2.5 rounded-lg transition disabled:opacity-50 disabled:cursor-not-allowed text-sm"
+            className={`${primaryButtonClass} w-full`}
           >
             {loading ? 'Changing...' : 'Change Password'}
           </button>

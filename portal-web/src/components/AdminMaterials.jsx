@@ -15,6 +15,7 @@ import {
 } from '../api';
 import { formatSize } from '../format';
 import { useCourseSelection } from '../hooks/useCourseSelection';
+import { buttonClass, cardClass, dangerTextButtonClass, inputClass, pageClass, primaryButtonClass, selectClass, textButtonClass } from '../ui';
 import { AdminNav } from './AdminNav';
 
 const GENERAL = ''; // category id for uncategorized files
@@ -144,7 +145,7 @@ export function AdminMaterials() {
   return (
     <div className="min-h-screen bg-gray-50">
       <AdminNav courses={courses} selectedKey={selectedKey} onSelectCourse={setSelectedKey} />
-      <main className="max-w-5xl mx-auto px-4 py-6 space-y-4">
+      <main className={`${pageClass} space-y-4 py-6`}>
         {error && (
           <div className="text-sm text-red-700 bg-red-50 border border-red-200 px-3 py-2 rounded-lg">
             {error}
@@ -217,24 +218,24 @@ export function AdminMaterials() {
         ))}
 
         {files.length === 0 && categories.length === 0 && (
-          <div className="bg-white rounded-xl border border-gray-200 px-6 py-12 text-center text-gray-500 shadow-sm">
+          <div className={`${cardClass} px-4 py-12 text-center text-gray-500 sm:px-6`}>
             No materials uploaded for this course yet.
           </div>
         )}
 
-        <div className="bg-white rounded-xl border border-gray-200 p-4 shadow-sm flex gap-2">
+        <div className={`${cardClass} flex flex-col gap-2 p-4 sm:flex-row`}>
           <input
             type="text"
             value={newCategory}
             onChange={(e) => setNewCategory(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && addCategory()}
             placeholder="New category name (e.g. Unit 1)"
-            className="flex-1 px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+            className={`${inputClass} sm:flex-1`}
           />
           <button
             onClick={addCategory}
             disabled={!newCategory.trim() || !selected}
-            className="px-3 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 disabled:opacity-50 transition"
+            className={`${primaryButtonClass} shrink-0`}
           >
             Add Category
           </button>
@@ -268,8 +269,8 @@ function CategorySection({
   const editingThisCat = renamingCat?.id === categoryId;
 
   return (
-    <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-      <div className="px-6 py-3 border-b border-gray-100 flex items-center justify-between gap-2">
+    <div className={`${cardClass} overflow-hidden`}>
+      <div className="flex flex-col gap-2 border-b border-gray-100 px-4 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:px-6">
         {editingThisCat ? (
           <input
             autoFocus
@@ -281,32 +282,32 @@ function CategorySection({
               if (e.key === 'Enter') commitRenameCat();
               if (e.key === 'Escape') setRenamingCat(null);
             }}
-            className="px-2 py-1 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+            className={inputClass}
           />
         ) : (
           <h2
-            className={`font-semibold text-gray-800 ${isGeneral ? '' : 'cursor-text'}`}
+            className={`min-w-0 break-words font-semibold text-gray-800 ${isGeneral ? '' : 'cursor-text'}`}
             title={isGeneral ? '' : 'Click to rename'}
             onClick={isGeneral ? undefined : () => setRenamingCat({ id: categoryId, value: title })}
           >
             {title}
           </h2>
         )}
-        <div className="flex items-center gap-2">
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           {onMoveUp && (
-            <button onClick={onMoveUp} title="Move up" className="px-2 py-1 text-sm text-gray-500 hover:text-gray-800 border border-gray-200 rounded">
+            <button onClick={onMoveUp} title="Move up" className={`${buttonClass} px-2`}>
               ↑
             </button>
           )}
           {onMoveDown && (
-            <button onClick={onMoveDown} title="Move down" className="px-2 py-1 text-sm text-gray-500 hover:text-gray-800 border border-gray-200 rounded">
+            <button onClick={onMoveDown} title="Move down" className={`${buttonClass} px-2`}>
               ↓
             </button>
           )}
           <button
             onClick={onUpload}
             disabled={uploading > 0}
-            className="px-3 py-1.5 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 disabled:opacity-50 transition"
+            className={primaryButtonClass}
           >
             {uploading > 0 ? `Uploading ${uploading}...` : 'Upload'}
           </button>
@@ -315,7 +316,7 @@ function CategorySection({
               onClick={onDeleteCategory}
               disabled={files.length > 0}
               title={files.length > 0 ? 'Move or delete the files first' : 'Delete category'}
-              className="px-3 py-1.5 text-sm font-medium text-red-600 hover:text-red-700 disabled:opacity-40"
+              className={dangerTextButtonClass}
             >
               Delete
             </button>
@@ -323,14 +324,14 @@ function CategorySection({
         </div>
       </div>
       {files.length === 0 ? (
-        <div className="px-6 py-4 text-sm text-gray-400">No files.</div>
+        <div className="px-4 py-4 text-sm text-gray-400 sm:px-6">No files.</div>
       ) : (
         <div className="divide-y divide-gray-100">
           {files.map((file) => {
             const editingThisFile = renamingFile?.categoryId === categoryId && renamingFile?.name === file.name;
             return (
-              <div key={file.name} className="flex items-center justify-between px-6 py-3 gap-3">
-                <div className="min-w-0">
+              <div key={file.name} className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-start sm:justify-between sm:px-6">
+                <div className="w-full min-w-0 sm:w-auto">
                   {editingThisFile ? (
                     <input
                       autoFocus
@@ -342,11 +343,11 @@ function CategorySection({
                         if (e.key === 'Enter') commitRenameFile();
                         if (e.key === 'Escape') setRenamingFile(null);
                       }}
-                      className="px-2 py-1 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      className={inputClass}
                     />
                   ) : (
                     <div
-                      className="text-sm font-medium text-gray-900 break-all cursor-text"
+                      className="cursor-text break-all text-sm font-medium text-gray-900"
                       title="Click to rename"
                       onClick={() => setRenamingFile({ categoryId, name: file.name, value: file.name })}
                     >
@@ -357,17 +358,17 @@ function CategorySection({
                     {formatSize(file.size)} · {new Date(file.modified).toLocaleString()}
                   </div>
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto sm:justify-end">
                   <button
                     onClick={() => onDownload(file.name)}
-                    className="text-sm text-blue-600 hover:text-blue-700 font-medium"
+                    className={textButtonClass}
                   >
                     Download
                   </button>
                   <select
                     value=""
                     onChange={(e) => e.target.value !== '' && onMove(file.name, e.target.value === GENERAL ? GENERAL : e.target.value)}
-                    className="px-2 py-1 border border-gray-300 rounded-lg text-xs text-gray-600 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className={`${selectClass} text-xs sm:w-auto sm:max-w-40`}
                   >
                     <option value="" disabled>Move to…</option>
                     {categoryId !== GENERAL && <option value={GENERAL}>General</option>}
@@ -377,7 +378,7 @@ function CategorySection({
                   </select>
                   <button
                     onClick={() => onDelete(file.name)}
-                    className="text-sm text-red-600 hover:text-red-700 font-medium"
+                    className={dangerTextButtonClass}
                   >
                     Delete
                   </button>

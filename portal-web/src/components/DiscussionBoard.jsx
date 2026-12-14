@@ -3,14 +3,19 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { createDiscussion, getDiscussionCategories, getDiscussions, updateDiscussion, uploadDiscussionAttachments } from '../api';
 import { discussionError } from '../discussionFormat';
 import { DiscussionComposer } from './DiscussionComposer';
-import { DiscussionEmpty, DiscussionError, discussionPrimaryButtonClass } from './DiscussionUI';
+import { DiscussionError, discussionButtonClass, discussionPrimaryButtonClass } from './DiscussionUI';
 import { DiscussionFilters } from './DiscussionFilters';
+import { DiscussionLanding } from './DiscussionLanding';
 import { DiscussionList } from './DiscussionList';
 import { DiscussionStats } from './DiscussionStats';
 import { DiscussionThread } from './DiscussionThread';
 import { DiscussionCourseSettings } from './DiscussionCourseSettings';
 
 const INITIAL_FILTERS = { search: '', filter: 'all', type: '', categoryId: '', sort: 'activity', from: '', to: '' };
+const activityTime = (value) => {
+  const time = Date.parse(value);
+  return Number.isNaN(time) ? 0 : time;
+};
 
 export function DiscussionBoard({ course, admin = false, readOnly = false, accountId = 'account' }) {
   const { threadId } = useParams();
@@ -33,9 +38,11 @@ export function DiscussionBoard({ course, admin = false, readOnly = false, accou
   const previousCourse = useRef(courseIdentity);
   const feedRequest = useRef(0);
   const categoryRequest = useRef(0);
+  const readThreads = useRef(new Map());
   useEffect(() => {
     if (previousCourse.current !== courseIdentity) {
       previousCourse.current = courseIdentity;
+      readThreads.current.clear();
       setComposer(null);
       setCursor('');
       setCursorHistory([]);
@@ -48,6 +55,14 @@ export function DiscussionBoard({ course, admin = false, readOnly = false, accou
     setCursor('');
     setCursorHistory([]);
   };
+  const showLanding = !threadId
+    && !filters.search
+    && filters.filter === 'all'
+    && !filters.type
+    && !filters.categoryId
+    && !filters.from
+    && !filters.to
+    && filters.sort === 'activity';
 
   const loadFeed = useCallback(() => {
     if (!course) return Promise.resolve();
@@ -55,7 +70,20 @@ export function DiscussionBoard({ course, admin = false, readOnly = false, accou
     setLoading(true);
     setError('');
     return getDiscussions(course, { ...filters, cursor, limit: 25 }, admin)
-      .then((data) => { if (request === feedRequest.current) setFeed(data); })
+      .then((data) => {
+        if (request !== feedRequest.current) return;
+        const threads = data.threads.map((thread) => {
+          const key = String(thread.id);
+          const readActivity = readThreads.current.get(key);
+          if (readActivity === undefined) return thread;
+          if (activityTime(thread.lastActivityAt) > readActivity) {
+            readThreads.current.delete(key);
+            return thread;
+          }
+          return { ...thread, unread: false };
+        });
+        setFeed({ ...data, threads });
+      })
       .catch((err) => { if (request === feedRequest.current) setError(discussionError(err, 'Could not load discussions.')); })
       .finally(() => { if (request === feedRequest.current) setLoading(false); });
   }, [course, filters, cursor, admin]);
@@ -108,23 +136,33 @@ export function DiscussionBoard({ course, admin = false, readOnly = false, accou
     setCursor(previous);
   };
 
+  const handleRead = useCallback((id, lastActivityAt) => {
+    const key = String(id);
+    const readActivity = activityTime(lastActivityAt);
+    const previous = readThreads.current.get(key);
+    if (previous === undefined || readActivity > previous) readThreads.current.set(key, readActivity);
+    setFeed((current) => ({
+      ...current,
+      threads: current.threads.map((thread) => String(thread.id) === key && readActivity >= activityTime(thread.lastActivityAt)
+        ? { ...thread, unread: false }
+        : thread),
+    }));
+  }, []);
+
+  const viewUnanswered = () => changeFilters({ ...INITIAL_FILTERS, filter: 'unanswered' });
+
   return (
     <div className="space-y-5">
       <header className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <div className="flex items-center gap-3">
-            <h1 className="text-2xl font-bold tracking-tight text-gray-900">Class Q&amp;A</h1>
-            {feed.unreadCount > 0 && <span className="rounded-full bg-blue-100 px-2 py-0.5 text-xs font-semibold text-blue-700">{feed.unreadCount} unread</span>}
-          </div>
-        </div>
+        <h1 className="text-2xl font-bold tracking-tight text-gray-900">Class Q&amp;A</h1>
         <div className="flex flex-wrap gap-2">
           {admin ? (
             <>
-              <Link to="/admin/discussion/stats" className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">Statistics</Link>
-              <button type="button" onClick={() => setShowSettings(true)} className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">Course settings</button>
+              <Link to="/admin/discussion/stats" className={discussionButtonClass}>Statistics</Link>
+              <button type="button" onClick={() => setShowSettings(true)} className={discussionButtonClass}>Course settings</button>
             </>
           ) : (
-            <button type="button" onClick={() => setShowStats((value) => !value)} className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50" aria-expanded={showStats}>My activity</button>
+            <button type="button" onClick={() => setShowStats((value) => !value)} className={discussionButtonClass} aria-expanded={showStats}>My activity</button>
           )}
           <button type="button" onClick={() => setComposer({})} disabled={readOnly || !course} className={discussionPrimaryButtonClass}>
             {readOnly ? 'Demo is read-only' : 'New post'}
@@ -137,28 +175,40 @@ export function DiscussionBoard({ course, admin = false, readOnly = false, accou
       {showStats && !admin && <DiscussionStats course={course} onClose={() => setShowStats(false)} />}
       {showSettings && admin && <DiscussionCourseSettings course={course} categories={categories} onClose={() => setShowSettings(false)} onChanged={refresh} />}
 
-      <div className={`grid items-start gap-5 ${threadId ? 'lg:grid-cols-[minmax(300px,380px)_minmax(0,1fr)]' : 'lg:grid-cols-[minmax(280px,350px)_minmax(0,1fr)]'}`}>
-        <aside className={`space-y-4 ${threadId ? 'hidden lg:block' : ''}`} aria-label="Discussion feed">
+      <div className={`grid items-start gap-5 ${threadId ? 'lg:grid-cols-[minmax(300px,380px)_minmax(0,1fr)]' : showLanding ? 'lg:grid-cols-[minmax(280px,350px)_minmax(0,1fr)]' : ''}`}>
+        <aside className={`min-w-0 space-y-4 ${threadId ? 'hidden lg:block' : ''} ${showLanding ? 'order-2 lg:order-1' : ''}`} aria-label="Discussion feed">
           <DiscussionFilters filters={filters} categories={categories} admin={admin} onChange={changeFilters} onClear={() => changeFilters(INITIAL_FILTERS)} />
           <DiscussionList threads={feed.threads} admin={admin} loading={loading} onNew={() => setComposer({})} readOnly={readOnly} />
           {(cursorHistory.length > 0 || feed.nextCursor) && (
-            <nav className="flex items-center justify-between" aria-label="Discussion pages">
-              <button type="button" onClick={previousPage} disabled={!cursorHistory.length} className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm disabled:opacity-40">Previous</button>
-              <span className="text-xs text-gray-500">Page {cursorHistory.length + 1}</span>
-              <button type="button" onClick={nextPage} disabled={!feed.nextCursor} className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm disabled:opacity-40">Next</button>
+            <nav className="flex items-center justify-between gap-2" aria-label="Discussion pages">
+              <button type="button" onClick={previousPage} disabled={!cursorHistory.length} className={discussionButtonClass}>Previous</button>
+              <span className="whitespace-nowrap text-xs text-gray-500">Page {cursorHistory.length + 1}</span>
+              <button type="button" onClick={nextPage} disabled={!feed.nextCursor} className={discussionButtonClass}>Next</button>
             </nav>
           )}
         </aside>
 
-        <section className="min-w-0" aria-label={threadId ? 'Selected discussion' : 'Discussion overview'}>
-          {threadId ? (
-            <DiscussionThread key={`${threadId}-${admin}`} course={course} threadId={threadId} admin={admin} readOnly={readOnly} categories={categories} refreshVersion={refreshVersion} onChanged={refresh} onEdit={(thread) => setComposer({ editing: thread })} />
-          ) : (
-            <div className="hidden rounded-xl border border-blue-100 bg-gradient-to-br from-white to-blue-50 p-6 shadow-sm lg:block">
-              <DiscussionEmpty title="Select a post" action={!readOnly && <button type="button" onClick={() => setComposer({})} className={discussionPrimaryButtonClass}>Ask a question</button>} />
-            </div>
-          )}
-        </section>
+        {(threadId || showLanding) && (
+          <section className={`min-w-0 ${showLanding ? 'order-1 lg:order-2' : ''}`} aria-label={threadId ? 'Selected discussion' : 'Discussion overview'}>
+            {threadId ? (
+              <DiscussionThread key={`${threadId}-${admin}`} course={course} threadId={threadId} admin={admin} readOnly={readOnly} categories={categories} refreshVersion={refreshVersion} onChanged={refresh} onEdit={(thread) => setComposer({ editing: thread })} onRead={handleRead} />
+            ) : (
+              <DiscussionLanding
+                key={courseIdentity}
+                course={course}
+                admin={admin}
+                readOnly={readOnly}
+                categories={categories}
+                refreshVersion={refreshVersion}
+                onChanged={refresh}
+                onEdit={(thread) => setComposer({ editing: thread })}
+                onNew={() => setComposer({})}
+                onRead={handleRead}
+                onViewUnanswered={viewUnanswered}
+              />
+            )}
+          </section>
+        )}
       </div>
 
       {composer && (

@@ -8,6 +8,7 @@ import {
   adminListSubAssignmentSubmissions,
 } from '../api';
 import { formatSize, isViewable } from '../format';
+import { buttonClass, cardClass, selectClass, textButtonClass, widePageClass } from '../ui';
 
 // MAX_INLINE_BYTES caps automatic inline loading: larger viewable files (big
 // .txt/.csv/.json uploads allowed by generic-file assignments) require an
@@ -143,26 +144,27 @@ export function AdminSubmissionScan() {
     );
   }
 
-  const navButtonClass =
-    'px-3 py-1.5 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-40 transition';
+  const navButtonClass = buttonClass;
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <div className="sticky top-0 z-10 bg-white border-b border-gray-200 shadow-sm">
-        <div className="max-w-6xl mx-auto px-4 py-3 space-y-2">
-          <div className="flex flex-wrap items-center gap-3">
-            <Link
-              to={`/admin/submissions/${id}`}
-              className="text-sm text-blue-600 hover:text-blue-700 font-medium"
-            >
-              &larr; Back
-            </Link>
-            <span className="text-sm font-medium text-gray-700 truncate">{assignment.title}</span>
-            <div className="flex items-center gap-2 ml-auto">
+      <div className="sticky top-0 z-10 border-b border-gray-200 bg-white shadow-sm">
+        <div className={`${widePageClass} space-y-2 py-3`}>
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
+            <div className="flex min-w-0 items-center gap-3">
+              <Link
+                to={`/admin/submissions/${id}`}
+                className={`${textButtonClass} shrink-0`}
+              >
+                &larr; Back
+              </Link>
+              <span className="min-w-0 break-words text-sm font-medium text-gray-700 sm:truncate">{assignment.title}</span>
+            </div>
+            <div className="flex w-full min-w-0 flex-col gap-2 sm:ml-auto sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
               <select
                 value={index}
                 onChange={(e) => setIndex(Number(e.target.value))}
-                className="px-2 py-1.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 max-w-48"
+                className={`${selectClass} sm:w-auto sm:max-w-56`}
               >
                 {students.map((s, i) => (
                   <option key={s.studentId} value={i}>
@@ -170,20 +172,22 @@ export function AdminSubmissionScan() {
                   </option>
                 ))}
               </select>
-              <button onClick={() => setIndex((i) => i - 1)} disabled={index === 0} className={navButtonClass}>
-                &lsaquo; Prev
-              </button>
-              <span className="text-xs text-gray-400 whitespace-nowrap">
-                {index + 1} / {students.length}
-              </span>
-              <button
-                onClick={() => setIndex((i) => i + 1)}
-                disabled={index >= students.length - 1}
-                className={navButtonClass}
-              >
-                Next &rsaquo;
-              </button>
-              <span className="text-xs text-gray-400 hidden lg:inline">&larr; &rarr; to flip</span>
+              <div className="flex flex-wrap items-center gap-2">
+                <button onClick={() => setIndex((i) => i - 1)} disabled={index === 0} className={navButtonClass}>
+                  &lsaquo; Prev
+                </button>
+                <span className="whitespace-nowrap text-xs text-gray-400">
+                  {index + 1} / {students.length}
+                </span>
+                <button
+                  onClick={() => setIndex((i) => i + 1)}
+                  disabled={index >= students.length - 1}
+                  className={navButtonClass}
+                >
+                  Next &rsaquo;
+                </button>
+                <span className="hidden text-xs text-gray-400 lg:inline">&larr; &rarr; to flip</span>
+              </div>
             </div>
           </div>
           {student && (
@@ -215,20 +219,20 @@ export function AdminSubmissionScan() {
         </div>
       </div>
 
-      <main className="max-w-6xl mx-auto px-4 py-6 space-y-4">
+      <main className={`${widePageClass} space-y-4 py-6`}>
         {error && (
-          <div className="text-sm text-red-700 bg-red-50 border border-red-200 px-3 py-2 rounded-lg">
+          <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
             {error}
           </div>
         )}
         {students.length === 0 ? (
-          <div className="bg-white rounded-xl border border-gray-200 shadow-sm px-6 py-12 text-center text-gray-500">
+          <div className={`${cardClass} px-4 py-12 text-center text-gray-500 sm:px-6`}>
             No submissions yet.
           </div>
         ) : !detail ? (
-          <div className="text-center text-gray-400 py-12">Loading...</div>
+          <div className="py-12 text-center text-gray-400">Loading...</div>
         ) : detail.files.length === 0 ? (
-          <div className="bg-white rounded-xl border border-gray-200 shadow-sm px-6 py-12 text-center text-gray-500">
+          <div className={`${cardClass} px-4 py-12 text-center text-gray-500 sm:px-6`}>
             This submission has no files.
           </div>
         ) : (
@@ -260,25 +264,25 @@ function ScanFileCard({ submissionId, file, onError }) {
   };
 
   return (
-    <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-      <div className="px-4 py-2 border-b border-gray-100 flex items-center gap-2">
-        <code className="text-sm text-gray-800 break-all">{file.name}</code>
-        <span className="text-xs text-gray-400">{formatSize(file.size)}</span>
+    <div className={`${cardClass} overflow-hidden`}>
+      <div className="flex flex-wrap items-center gap-2 border-b border-gray-100 px-4 py-2">
+        <code className="min-w-0 break-all text-sm text-gray-800">{file.name}</code>
+        <span className="whitespace-nowrap text-xs text-gray-400">{formatSize(file.size)}</span>
         <button
           onClick={() =>
             adminDownloadSubmissionFile(submissionId, file.name).catch((err) => onError(err.message))
           }
-          className="text-xs text-blue-600 hover:text-blue-700 font-medium ml-auto shrink-0"
+          className={`${textButtonClass} ml-auto text-xs`}
         >
           Download
         </button>
       </div>
       {text !== null ? (
-        <pre className="overflow-x-auto text-xs p-4 whitespace-pre-wrap break-all font-mono text-gray-800">
+        <pre className="overflow-x-auto whitespace-pre-wrap break-all p-4 font-mono text-xs text-gray-800">
           {text}
         </pre>
       ) : (
-        <div className="px-4 py-3 text-sm text-gray-400 flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3 px-4 py-3 text-sm text-gray-400">
           {viewable ? (
             file.tooLarge ? (
               <>
@@ -286,7 +290,7 @@ function ScanFileCard({ submissionId, file, onError }) {
                 <button
                   onClick={loadInline}
                   disabled={loading}
-                  className="text-xs text-blue-600 hover:text-blue-700 font-medium disabled:opacity-40"
+                  className={`${textButtonClass} text-xs`}
                 >
                   {loading ? 'Loading...' : 'View Inline'}
                 </button>
