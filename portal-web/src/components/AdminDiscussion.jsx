@@ -48,6 +48,7 @@ export function AdminDiscussion({ stats = false }) {
     let active = true;
     getDiscussion(null, threadId, true)
       .then((data) => {
+        window.dispatchEvent(new CustomEvent('admin-discussion:opened'));
         if (!active) return;
         const key = courseKey(data.thread);
         setSelectedKey(key);

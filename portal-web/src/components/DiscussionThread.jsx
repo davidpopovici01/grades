@@ -54,7 +54,10 @@ export function DiscussionThread({ course, threadId, admin, readOnly, categories
     let active = true;
     getDiscussion(course, threadId, admin)
       .then((data) => {
-        if (!active) return;
+        if (!active) {
+          if (admin) window.dispatchEvent(new CustomEvent('admin-discussion:opened'));
+          return;
+        }
         setDetail(data);
         setError('');
         if (!readOnly) onRead?.(data.thread.id || threadId, data.thread.lastActivityAt);

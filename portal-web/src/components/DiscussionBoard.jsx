@@ -180,7 +180,7 @@ export function DiscussionBoard({ course, admin = false, readOnly = false, accou
   }, [admin]);
 
   return (
-    <div className="flex min-h-0 flex-col gap-4 lg:h-full lg:flex-1">
+    <div className={`flex min-h-0 flex-col gap-4 lg:h-full lg:flex-1 ${showStats ? 'overflow-y-auto lg:overscroll-contain' : ''}`}>
       <header className="flex shrink-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <h1 className="text-xl font-bold tracking-tight text-gray-900 sm:text-2xl">Class Q&amp;A</h1>
         <div className="flex flex-wrap gap-2">
@@ -200,10 +200,10 @@ export function DiscussionBoard({ course, admin = false, readOnly = false, accou
 
       {error && <DiscussionError error={error} onRetry={refresh} />}
       {notice && <p className="shrink-0 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800" role="status">{notice}</p>}
-      {showStats && !admin && <div className="shrink-0 lg:max-h-[50vh] lg:overflow-y-auto lg:overscroll-contain"><DiscussionStats course={course} onClose={() => setShowStats(false)} /></div>}
+      {showStats && !admin && <div className="shrink-0"><DiscussionStats course={course} onClose={() => setShowStats(false)} /></div>}
       {showSettings && admin && <DiscussionCourseSettings course={course} categories={categories} onClose={() => setShowSettings(false)} onChanged={refresh} />}
 
-      <div className={`grid min-h-0 min-w-0 flex-1 gap-4 lg:overflow-hidden ${threadId ? 'lg:grid-cols-[minmax(300px,360px)_minmax(0,1fr)]' : ''}`}>
+      <div className={`grid min-w-0 gap-4 lg:overflow-hidden ${showStats ? 'min-h-[360px] shrink-0 lg:h-[360px]' : 'min-h-0 flex-1'} ${threadId ? 'lg:grid-cols-[minmax(300px,360px)_minmax(0,1fr)]' : ''}`}>
         <aside className={`flex min-h-0 min-w-0 flex-col gap-3 lg:overflow-y-auto lg:overscroll-contain lg:pr-1 ${threadId ? 'hidden lg:flex' : ''}`} aria-label="Discussion feed">
           <DiscussionFilters filters={filters} categories={categories} admin={admin} onChange={changeFilters} onClear={() => changeFilters(INITIAL_FILTERS)} />
           <DiscussionList threads={feed.threads} admin={admin} loading={loading} onNew={() => setComposer({})} readOnly={readOnly} selectedThreadId={threadId} />
