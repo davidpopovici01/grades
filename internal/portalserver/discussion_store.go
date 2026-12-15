@@ -543,6 +543,15 @@ func (s *Store) CreateDiscussionThread(thread *DiscussionThread, poll *Discussio
 	if err != nil {
 		return err
 	}
+	if !thread.Teacher && thread.Kind == discussionQuestion {
+		created, err := createAdminQuestionNotification(tx, thread, now)
+		if err != nil {
+			return err
+		}
+		if !created {
+			return fmt.Errorf("published course is no longer available")
+		}
+	}
 	if thread.StudentPK != 0 {
 		if _, err := tx.Exec(`INSERT INTO discussion_follows(thread_id, student_pk, created_at) VALUES (?, ?, ?)`, thread.ID, thread.StudentPK, now); err != nil {
 			return err

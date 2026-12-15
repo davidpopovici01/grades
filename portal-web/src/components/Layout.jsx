@@ -1,4 +1,4 @@
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { pageClass, widePageClass } from '../ui';
 import { CourseSelect } from './CourseSelect';
 import { DiscussionNotifications } from './DiscussionNotifications';
@@ -18,6 +18,7 @@ function portalHosts() {
 
 export function Layout({ user, onLogout, courses, selectedCourseKey, onSelectCourse, children }) {
   const location = useLocation();
+  const navigate = useNavigate();
   const hosts = portalHosts();
   const onMaterialsHost = window.location.hostname.startsWith('materials.');
   const discussionPage = location.pathname.startsWith('/discussion');
@@ -27,6 +28,11 @@ export function Layout({ user, onLogout, courses, selectedCourseKey, onSelectCou
       active ? 'bg-blue-50 text-blue-700 font-medium' : 'text-gray-600 hover:text-gray-900'
     }`;
 
+  const selectCourse = (key) => {
+    onSelectCourse(key);
+    if (/^\/discussion\/\d+/.test(location.pathname)) navigate('/discussion', { replace: true });
+  };
+
   return (
     <div className="min-h-screen bg-gray-50">
       {user && (
@@ -35,7 +41,7 @@ export function Layout({ user, onLogout, courses, selectedCourseKey, onSelectCou
             <div className="flex flex-wrap items-center justify-between gap-3">
               <span className="font-semibold text-gray-800">Grades Portal</span>
               <div className="flex w-full min-w-0 flex-wrap items-center justify-end gap-2 text-sm sm:w-auto sm:gap-3">
-                <CourseSelect courses={courses} value={selectedCourseKey} onChange={onSelectCourse} />
+                <CourseSelect courses={courses} value={selectedCourseKey} onChange={selectCourse} />
                 {user.username !== 'demo' && <DiscussionNotifications onSelectCourse={onSelectCourse} />}
                 <Link to="/change-password" className="inline-flex min-h-11 items-center text-gray-600 hover:text-gray-900 sm:min-h-9">Change Password</Link>
                 <span className="hidden text-gray-500 sm:inline">{user.username}</span>

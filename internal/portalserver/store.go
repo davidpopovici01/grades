@@ -182,7 +182,10 @@ func (s *Store) migrate() error {
 	if err := s.addColumnIfMissing("published_accounts", "last_seen_at", `TEXT`); err != nil {
 		return err
 	}
-	return s.migrateDiscussions()
+	if err := s.migrateDiscussions(); err != nil {
+		return err
+	}
+	return s.migrateAdminNotifications()
 }
 
 // addColumnIfMissing adds a column to a table when it does not exist yet.

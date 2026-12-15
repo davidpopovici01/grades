@@ -545,6 +545,9 @@ func (s *Server) createDiscussionThread(w http.ResponseWriter, r *http.Request, 
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to create discussion"})
 		return
 	}
+	if !thread.Teacher && thread.Kind == discussionQuestion {
+		s.queueAdminQuestion(thread)
+	}
 	if thread.Kind == discussionAnnouncement && thread.ScheduledAt == nil && !thread.Pending {
 		s.notifyAnnouncement(thread)
 	}
