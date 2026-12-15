@@ -260,7 +260,14 @@ func (s *Server) discussionThreadJSON(actor *discussionActor, thread *Discussion
 		out[key] = value
 	}
 	if actor.Teacher {
-		out["unread"] = false
+		var unread int
+		if err := s.store.db.QueryRow(`SELECT EXISTS (
+			SELECT 1 FROM admin_notifications
+			WHERE thread_id = ? AND kind = ? AND read_at IS NULL
+		)`, thread.ID, adminNotificationNewQuestion).Scan(&unread); err != nil {
+			return nil, err
+		}
+		out["unread"] = unread != 0
 	}
 	var revisionCount int
 	if err := s.store.db.QueryRow(`SELECT COUNT(*) FROM discussion_revisions WHERE thread_id = ? AND entry_id IS NULL`, thread.ID).Scan(&revisionCount); err != nil {
@@ -589,7 +596,12 @@ func (s *Server) handleDiscussionByID(w http.ResponseWriter, r *http.Request) {
 	}
 	switch r.Method {
 	case http.MethodGet:
-		if !actor.Teacher && !s.isDemoClaims(actor) {
+		if actor.Teacher {
+			if err := s.store.MarkAdminQuestionNotificationRead(thread.ID); err != nil {
+				writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to mark discussion read"})
+				return
+			}
+		} else if !s.isDemoClaims(actor) {
 			s.markDiscussionRead(thread.ID, actor.StudentPK)
 		}
 		mapped, err := s.discussionThreadJSON(actor, thread, true)

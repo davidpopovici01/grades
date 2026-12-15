@@ -34,9 +34,9 @@ export function Layout({ user, onLogout, courses, selectedCourseKey, onSelectCou
   };
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className={`min-h-screen bg-gray-50 ${discussionPage ? 'flex h-screen h-dvh flex-col overflow-hidden' : ''}`}>
       {user && (
-        <nav className="border-b border-gray-200 bg-white shadow-sm" aria-label="Student portal">
+        <nav className="shrink-0 border-b border-gray-200 bg-white shadow-sm" aria-label="Student portal">
           <div className={`${discussionPage ? widePageClass : pageClass} py-3`}>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <span className="font-semibold text-gray-800">Grades Portal</span>
@@ -58,7 +58,7 @@ export function Layout({ user, onLogout, courses, selectedCourseKey, onSelectCou
           </div>
         </nav>
       )}
-      <main className={`${discussionPage ? widePageClass : pageClass} py-6`}>
+      <main className={`${discussionPage ? `${widePageClass} flex min-h-0 flex-1 flex-col overflow-y-auto py-4 sm:py-6 lg:overflow-hidden` : `${pageClass} py-6`}`}>
         {children}
       </main>
     </div>

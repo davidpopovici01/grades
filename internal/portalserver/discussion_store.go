@@ -686,11 +686,21 @@ func (s *Store) ListDiscussionThreads(filter DiscussionFilter) ([]DiscussionThre
 		conditions = append(conditions, "t.category_id = ?")
 		args = append(args, filter.CategoryID)
 	}
+	if filter.Unread {
+		if filter.Teacher {
+			conditions = append(conditions, `EXISTS (SELECT 1 FROM admin_notifications n
+				WHERE n.thread_id = t.id AND n.kind = ? AND n.read_at IS NULL)`)
+			args = append(args, adminNotificationNewQuestion)
+		} else {
+			conditions = append(conditions, `NOT EXISTS (SELECT 1 FROM discussion_reads r
+				WHERE r.thread_id = t.id AND r.student_pk = ? AND r.last_read_at >= t.last_activity_at)`)
+			args = append(args, filter.StudentPK)
+		}
+	}
 	boolFilters := []struct {
 		enabled bool
 		sql     string
 	}{
-		{filter.Unread, `NOT EXISTS (SELECT 1 FROM discussion_reads r WHERE r.thread_id = t.id AND r.student_pk = ? AND r.last_read_at >= t.last_activity_at)`},
 		{filter.Updated, `t.last_activity_at > t.created_at`},
 		{filter.Unanswered, `t.kind = 'question' AND NOT EXISTS (SELECT 1 FROM discussion_entries a WHERE a.thread_id = t.id AND a.kind = 'answer' AND a.deleted_at IS NULL)`},
 		{filter.Unresolved, `t.kind = 'question' AND t.accepted_entry_id IS NULL`},

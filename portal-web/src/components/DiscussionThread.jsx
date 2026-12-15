@@ -42,7 +42,7 @@ export function DiscussionThread({ course, threadId, admin, readOnly, categories
     .then((data) => {
       setDetail(data);
       setError('');
-      if (!admin && !readOnly) onRead?.(data.thread.id || threadId, data.thread.lastActivityAt);
+      if (!readOnly) onRead?.(data.thread.id || threadId, data.thread.lastActivityAt);
       return data;
     })
     .catch((err) => {
@@ -57,7 +57,7 @@ export function DiscussionThread({ course, threadId, admin, readOnly, categories
         if (!active) return;
         setDetail(data);
         setError('');
-        if (!admin && !readOnly) onRead?.(data.thread.id || threadId, data.thread.lastActivityAt);
+        if (!readOnly) onRead?.(data.thread.id || threadId, data.thread.lastActivityAt);
       })
       .catch((err) => active && setError(discussionError(err, 'Could not load this discussion.')));
     return () => { active = false; };
@@ -121,12 +121,13 @@ export function DiscussionThread({ course, threadId, admin, readOnly, categories
   };
 
   return (
-    <div className="min-w-0 space-y-5">
-      {showBackLink && <Link to={admin ? '/admin/discussion' : '/discussion'} className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-blue-700 hover:underline lg:hidden">← Back to all posts</Link>}
+    <div className="min-w-0 space-y-4">
+      {showBackLink && <Link to={`${admin ? '/admin/discussion' : '/discussion'}?posts=1`} className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-blue-700 hover:underline lg:hidden">← Back to all posts</Link>}
       <article className="min-w-0 rounded-xl border border-gray-200 bg-white p-4 shadow-sm sm:p-6">
         <div className="flex flex-wrap items-center gap-2">
           <DiscussionBadge tone={thread.type === 'announcement' ? 'amber' : thread.type === 'poll' ? 'violet' : 'blue'}>{discussionType(thread)}</DiscussionBadge>
           {(thread.category?.name || thread.categoryName || categories.find((category) => String(category.id) === String(thread.categoryId))?.name) && <DiscussionBadge>{thread.category?.name || thread.categoryName || categories.find((category) => String(category.id) === String(thread.categoryId))?.name}</DiscussionBadge>}
+          {thread.acceptedAnswerId && <DiscussionBadge tone="green">✓ Accepted answer</DiscussionBadge>}
           {thread.pinned && <DiscussionBadge tone="amber">Pinned</DiscussionBadge>}
           {thread.private && <DiscussionBadge tone="violet">Private to teacher</DiscussionBadge>}
           {thread.locked && <DiscussionBadge>Locked</DiscussionBadge>}

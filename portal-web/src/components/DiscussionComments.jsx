@@ -34,7 +34,7 @@ function Comment({ comment, replies, allComments, threadId, answerId, admin, rea
         </div>
         {replying && <div className="mt-2"><DiscussionEntryForm admin={admin} autoFocus onCancel={() => setReplying(false)} onSubmit={async (body, images) => { await onCreate({ ...body, parentId: comment.id, answerId }, images); setReplying(false); }} /></div>}
       </article>
-      {childComments.length > 0 && <ul className={depth === 0 ? 'ml-4 sm:ml-6' : ''}>{childComments.map((child) => <Comment key={child.id} comment={child} allComments={allComments} threadId={threadId} answerId={answerId} admin={admin} readOnly={readOnly} onCreate={onCreate} onUpdate={onUpdate} onDelete={onDelete} onRestore={onRestore} depth={depth + 1} />)}</ul>}
+      {childComments.length > 0 && <ul className="ml-3 sm:ml-5">{childComments.map((child) => <Comment key={child.id} comment={child} allComments={allComments} threadId={threadId} answerId={answerId} admin={admin} readOnly={readOnly} onCreate={onCreate} onUpdate={onUpdate} onDelete={onDelete} onRestore={onRestore} depth={depth + 1} />)}</ul>}
     </li>
   );
 }
