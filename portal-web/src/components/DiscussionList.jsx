@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { discussionAuthor, discussionType, formatRelativeDate, reactionState } from '../discussionFormat';
 import { DiscussionBadge, DiscussionEmpty } from './DiscussionUI';
 
@@ -9,6 +9,8 @@ function ThreadBadges({ thread }) {
     <>
       {thread.unread && <DiscussionBadge tone="red"><span className="h-1.5 w-1.5 rounded-full bg-red-600" aria-hidden="true" />Unread</DiscussionBadge>}
       {accepted && <DiscussionBadge tone="green">✓ Accepted</DiscussionBadge>}
+      {question && Number(thread.studentAnswerCount || 0) > 0 && <DiscussionBadge tone="green">Student answered</DiscussionBadge>}
+      {question && Number(thread.teacherAnswerCount || 0) > 0 && <DiscussionBadge tone="amber">Teacher answered</DiscussionBadge>}
       {question && !accepted && Number(thread.answerCount || 0) === 0 && <DiscussionBadge tone="amber">Unanswered</DiscussionBadge>}
       {thread.pinned && <DiscussionBadge tone="amber">Pinned</DiscussionBadge>}
       {thread.private && <DiscussionBadge tone="violet">Private</DiscussionBadge>}
@@ -23,6 +25,7 @@ function ThreadBadges({ thread }) {
 }
 
 export function DiscussionList({ threads, admin, loading, onNew, readOnly, selectedThreadId }) {
+  const location = useLocation();
   if (!loading && threads.length === 0) {
     return (
       <DiscussionEmpty
@@ -42,7 +45,7 @@ export function DiscussionList({ threads, admin, loading, onNew, readOnly, selec
           return (
             <li key={thread.id} className="relative">
               <Link
-                to={`${admin ? '/admin' : ''}/discussion/${thread.id}`}
+                to={{ pathname: `${admin ? '/admin' : ''}/discussion/${thread.id}`, search: location.search }}
                 aria-current={selected ? 'page' : undefined}
                 className={`relative block min-w-0 px-4 py-3 transition sm:px-5 ${accepted ? 'bg-gray-50 text-gray-600 hover:bg-gray-100' : thread.unread ? 'bg-red-50/40 hover:bg-red-50/70' : 'bg-white hover:bg-blue-50/40'} ${selected ? 'z-10 ring-2 ring-inset ring-blue-500' : ''}`}
               >
@@ -58,6 +61,7 @@ export function DiscussionList({ threads, admin, loading, onNew, readOnly, selec
                   <p className="line-clamp-2 break-words text-xs leading-5 text-gray-500">{thread.snippet || thread.body}</p>
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500">
                     <span className="font-medium text-gray-600">{discussionAuthor(thread, admin)}</span>
+                    {admin && thread.anonymous && <DiscussionBadge tone="violet">Anonymous to classmates</DiscussionBadge>}
                     <span title={thread.lastActivityAt || thread.createdAt}>{formatRelativeDate(thread.lastActivityAt || thread.createdAt)}</span>
                     {(thread.type === 'question' || !thread.type) && <span>{Number(thread.answerCount || 0)} {Number(thread.answerCount || 0) === 1 ? 'answer' : 'answers'}</span>}
                     {Number(thread.commentCount || 0) > 0 && <span>{Number(thread.commentCount)} comments</span>}

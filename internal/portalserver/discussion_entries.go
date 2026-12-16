@@ -394,8 +394,9 @@ func (s *Server) handleDiscussionReaction(w http.ResponseWriter, r *http.Request
 	if actor == nil {
 		return
 	}
-	if actor.Teacher {
-		writeJSON(w, http.StatusForbidden, map[string]string{"error": "reactions are student actions"})
+	adminPath := strings.HasPrefix(r.URL.Path, "/api/admin/")
+	if actor.Teacher && !adminPath {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "use the teacher reaction route"})
 		return
 	}
 	id, err := discussionPathID(r, "id")
@@ -403,32 +404,70 @@ func (s *Server) handleDiscussionReaction(w http.ResponseWriter, r *http.Request
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid id"})
 		return
 	}
+	var req struct {
+		Emoji string `json:"emoji"`
+		Vote  string `json:"vote"`
+	}
+	if r.ContentLength != 0 && !decodeDiscussionJSON(w, r, &req) {
+		return
+	}
+
 	var thread *DiscussionThread
 	var entryID int64
+	targetAuthor := 0
 	kind := ""
 	emoji := ""
-	if strings.HasPrefix(r.URL.Path, "/api/discussion-entries/") {
+	if strings.Contains(r.URL.Path, "/discussion-entries/") {
 		entry, err := s.store.DiscussionEntry(id)
 		if err != nil || entry == nil {
 			writeJSON(w, http.StatusNotFound, map[string]string{"error": "entry not found"})
 			return
 		}
 		if entry.Kind != discussionAnswer || entry.DeletedAt != nil {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "helpful reactions are only available on answers"})
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "reactions are only available on answers"})
 			return
 		}
 		thread = s.visibleDiscussionThread(w, actor, entry.ThreadID)
-		entryID, kind = entry.ID, "helpful"
+		if thread == nil {
+			return
+		}
+		if thread.DeletedAt != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "cannot react to an answer in a deleted post"})
+			return
+		}
+		entryID, targetAuthor = entry.ID, entry.StudentPK
+		kind = "helpful"
+		if req.Vote != "" {
+			kind = req.Vote
+		}
+		if kind != "helpful" && kind != "downvote" {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "answers support helpful and downvote reactions"})
+			return
+		}
+		if actor.Teacher && kind != "downvote" {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "teachers can downvote answers but not mark them helpful"})
+			return
+		}
 	} else {
 		thread = s.visibleDiscussionThread(w, actor, id)
 		if thread == nil {
 			return
 		}
-		if r.ContentLength != 0 {
-			var req struct {
-				Emoji string `json:"emoji"`
+		if thread.DeletedAt != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "cannot react to a deleted post"})
+			return
+		}
+		targetAuthor = thread.StudentPK
+		switch {
+		case req.Vote != "":
+			kind = req.Vote
+			if thread.Kind != discussionQuestion || (kind != "upvote" && kind != "downvote") {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "questions support upvote and downvote reactions"})
+				return
 			}
-			if !decodeDiscussionJSON(w, r, &req) {
+		case req.Emoji != "":
+			if actor.Teacher {
+				writeJSON(w, http.StatusForbidden, map[string]string{"error": "teacher emoji reactions are not supported"})
 				return
 			}
 			emoji = req.Emoji
@@ -437,10 +476,14 @@ func (s *Server) handleDiscussionReaction(w http.ResponseWriter, r *http.Request
 				return
 			}
 			kind = "emoji:" + emoji
-		} else {
+		default:
+			if actor.Teacher {
+				writeJSON(w, http.StatusForbidden, map[string]string{"error": "teacher me-too reactions are not supported"})
+				return
+			}
 			kind = "me_too"
 		}
-		if thread != nil && kind == "me_too" && thread.Kind != discussionQuestion {
+		if kind == "me_too" && thread.Kind != discussionQuestion {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "me-too reactions are only available on questions"})
 			return
 		}
@@ -448,13 +491,47 @@ func (s *Server) handleDiscussionReaction(w http.ResponseWriter, r *http.Request
 	if thread == nil {
 		return
 	}
+	if !actor.Teacher && targetAuthor == actor.StudentPK && (kind == "upvote" || kind == "downvote" || kind == "helpful") {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "cannot vote on your own content"})
+		return
+	}
+
+	tx, err := s.store.db.Begin()
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to update reaction"})
+		return
+	}
+	defer func() { _ = tx.Rollback() }()
 	if r.Method == http.MethodPost {
-		_, err = s.store.db.Exec(`INSERT INTO discussion_reactions(thread_id, entry_id, kind, student_pk, created_at)
+		opposite := ""
+		switch kind {
+		case "upvote":
+			opposite = "downvote"
+		case "downvote":
+			if entryID != 0 {
+				opposite = "helpful"
+			} else {
+				opposite = "upvote"
+			}
+		case "helpful":
+			opposite = "downvote"
+		}
+		if opposite != "" {
+			if _, err = tx.Exec(`DELETE FROM discussion_reactions WHERE thread_id = ? AND entry_id = ? AND kind = ? AND student_pk = ?`,
+				thread.ID, entryID, opposite, actor.StudentPK); err != nil {
+				writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to replace previous vote"})
+				return
+			}
+		}
+		_, err = tx.Exec(`INSERT INTO discussion_reactions(thread_id, entry_id, kind, student_pk, created_at)
 			VALUES (?, ?, ?, ?, ?) ON CONFLICT(thread_id, entry_id, kind, student_pk) DO NOTHING`,
 			thread.ID, entryID, kind, actor.StudentPK, discussionNow())
 	} else {
-		_, err = s.store.db.Exec(`DELETE FROM discussion_reactions WHERE thread_id = ? AND entry_id = ? AND kind = ? AND student_pk = ?`,
+		_, err = tx.Exec(`DELETE FROM discussion_reactions WHERE thread_id = ? AND entry_id = ? AND kind = ? AND student_pk = ?`,
 			thread.ID, entryID, kind, actor.StudentPK)
+	}
+	if err == nil {
+		err = tx.Commit()
 	}
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to update reaction"})

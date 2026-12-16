@@ -26,6 +26,15 @@ type discussionStatsStudent struct {
 	PollParticipation int    `json:"pollParticipation"`
 	Reads             int    `json:"reads"`
 	Contributions     int    `json:"contributions"`
+	Karma             int    `json:"karma"`
+	Earned            int    `json:"earned"`
+	Lost              int    `json:"lost"`
+	Net               int    `json:"net"`
+	Level             int    `json:"level"`
+	Title             string `json:"title"`
+	Rank              int    `json:"rank"`
+	PointsToNextLevel int    `json:"pointsToNextLevel"`
+	DownvotesReceived int    `json:"downvotesReceived"`
 	LastActivityAt    string `json:"lastActivityAt,omitempty"`
 }
 
@@ -244,6 +253,20 @@ func (s *Server) discussionStats(w http.ResponseWriter, r *http.Request, actor *
 	}
 	studentList := []discussionStatsStudent{}
 	nonparticipants := []discussionStatsStudent{}
+	karmaResult, err := s.store.CalculateDiscussionKarma(courseYearID, termID)
+	if err != nil {
+		return nil, "", nil, err
+	}
+	for _, karma := range karmaResult.Students {
+		student := students[karma.StudentID]
+		if student == nil {
+			continue
+		}
+		student.Karma, student.Earned, student.Lost, student.Net = karma.Karma, karma.Earned, karma.Lost, karma.Net
+		student.Level, student.Title, student.Rank = karma.Level, karma.Title, karma.Rank
+		student.PointsToNextLevel = karma.PointsToNextLevel
+		student.DownvotesReceived = karma.DownvotesReceived
+	}
 	active := 0
 	for _, student := range students {
 		student.Contributions = student.Questions + student.Statements + student.Answers + student.Comments
@@ -356,7 +379,9 @@ func (s *Server) handleDiscussionStats(w http.ResponseWriter, r *http.Request) {
 					"comments": student.Comments, "acceptedAnswers": student.AcceptedAnswers, "endorsements": student.Endorsements,
 					"helpfulVotes": student.HelpfulVotes, "helpfulReceived": student.HelpfulReceived, "meTooVotes": student.MeTooVotes,
 					"pollVotes": student.PollVotes, "pollParticipation": student.PollParticipation, "reads": student.Reads,
-					"contributions": student.Contributions,
+					"contributions": student.Contributions, "karma": student.Karma, "earned": student.Earned,
+					"lost": student.Lost, "net": student.Net, "level": student.Level, "title": student.Title,
+					"rank": student.Rank, "pointsToNextLevel": student.PointsToNextLevel, "downvotesReceived": student.DownvotesReceived,
 				}})
 				return
 			}
@@ -368,7 +393,8 @@ func (s *Server) handleDiscussionStats(w http.ResponseWriter, r *http.Request) {
 	descending := r.URL.Query().Get("order") == "desc"
 	if sortField != "" {
 		allowed := map[string]bool{"name": true, "contributions": true, "answers": true, "acceptedAnswers": true,
-			"endorsements": true, "helpfulVotes": true, "pollParticipation": true, "reads": true, "lastActivityAt": true}
+			"endorsements": true, "helpfulVotes": true, "pollParticipation": true, "reads": true, "lastActivityAt": true,
+			"karma": true, "rank": true, "level": true, "earned": true, "lost": true, "downvotesReceived": true}
 		if !allowed[sortField] {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid student sort field"})
 			return
@@ -398,6 +424,18 @@ func (s *Server) handleDiscussionStats(w http.ResponseWriter, r *http.Request) {
 				less = a.Reads < b.Reads
 			case "lastActivityAt":
 				less = a.LastActivityAt < b.LastActivityAt
+			case "karma":
+				less = a.Karma < b.Karma
+			case "rank":
+				less = a.Rank < b.Rank
+			case "level":
+				less = a.Level < b.Level
+			case "earned":
+				less = a.Earned < b.Earned
+			case "lost":
+				less = a.Lost < b.Lost
+			case "downvotesReceived":
+				less = a.DownvotesReceived < b.DownvotesReceived
 			}
 			return less
 		})
@@ -426,13 +464,16 @@ func (s *Server) handleDiscussionStatsCSV(w http.ResponseWriter, r *http.Request
 	writer := csv.NewWriter(w)
 	_ = writer.Write([]string{"student_id", "username", "name", "questions", "statements", "answers", "comments",
 		"accepted_answers", "endorsements", "helpful_votes", "helpful_received", "me_too_votes", "poll_votes",
-		"poll_participation", "reads", "contributions", "last_activity_at"})
+		"poll_participation", "reads", "contributions", "karma", "earned", "lost", "net", "level", "title", "rank", "points_to_next_level", "downvotes_received", "last_activity_at"})
 	for _, student := range report.Students {
 		_ = writer.Write([]string{strconv.Itoa(student.StudentID), discussionCSVCell(student.Username), discussionCSVCell(student.Name),
 			strconv.Itoa(student.Questions), strconv.Itoa(student.Statements), strconv.Itoa(student.Answers), strconv.Itoa(student.Comments),
 			strconv.Itoa(student.AcceptedAnswers), strconv.Itoa(student.Endorsements), strconv.Itoa(student.HelpfulVotes),
 			strconv.Itoa(student.HelpfulReceived), strconv.Itoa(student.MeTooVotes), strconv.Itoa(student.PollVotes),
-			strconv.Itoa(student.PollParticipation), strconv.Itoa(student.Reads), strconv.Itoa(student.Contributions), student.LastActivityAt})
+			strconv.Itoa(student.PollParticipation), strconv.Itoa(student.Reads), strconv.Itoa(student.Contributions),
+			strconv.Itoa(student.Karma), strconv.Itoa(student.Earned), strconv.Itoa(student.Lost), strconv.Itoa(student.Net),
+			strconv.Itoa(student.Level), discussionCSVCell(student.Title), strconv.Itoa(student.Rank), strconv.Itoa(student.PointsToNextLevel),
+			strconv.Itoa(student.DownvotesReceived), student.LastActivityAt})
 	}
 	writer.Flush()
 }

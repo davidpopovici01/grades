@@ -198,7 +198,7 @@ export function AdminNotifications({ onSelectCourse }) {
                     <span className="flex items-start gap-3">
                       <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${isUnread ? 'bg-red-600' : 'bg-transparent'}`} aria-hidden="true" />
                       <span className="min-w-0 flex-1">
-                        <span className="block break-words text-xs font-medium text-blue-700">{notification.courseName || 'Course'} · {notification.authorName || 'Student'}</span>
+                        <span className="block break-words text-xs font-medium text-blue-700">{notification.courseName || 'Course'} · {notification.authorName || 'Student'}{notification.anonymous && <span className="text-violet-700"> · Anonymous to classmates</span>}</span>
                         <span className={`mt-0.5 block break-words text-sm text-gray-800 ${isUnread ? 'font-medium' : ''}`}>{notification.title || notification.threadTitle || 'New question'}</span>
                         <time className="mt-1 block text-xs text-gray-400" dateTime={notification.createdAt}>{formatRelativeDate(notification.createdAt)}</time>
                       </span>

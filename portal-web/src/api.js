@@ -687,6 +687,8 @@ function normalizeDiscussionItem(item) {
     staffOnly: item.staffOnly ?? item.kind === 'staff_note',
     helpfulByMe: item.helpfulByMe ?? (typeof item.helpful === 'boolean' ? item.helpful : false),
     meTooByMe: item.meTooByMe ?? (typeof item.meToo === 'boolean' ? item.meToo : false),
+    upvoteByMe: item.upvoteByMe ?? (typeof item.upvote === 'boolean' ? item.upvote : false),
+    downvoteByMe: item.downvoteByMe ?? (typeof item.downvote === 'boolean' ? item.downvote : false),
     poll,
   };
 }
@@ -793,10 +795,10 @@ export const setDiscussionBookmark = (threadId, bookmarked) =>
 export const markDiscussionRead = (threadId) =>
   apiFetch(`/discussions/${encodeURIComponent(threadId)}/read`, { method: 'POST' });
 
-export const setDiscussionReaction = (threadId, reaction, active) =>
-  apiFetch(`/discussions/${encodeURIComponent(threadId)}/reactions`, {
+export const setDiscussionReaction = (threadId, reaction, active, admin = false) =>
+  discussionFetch(admin, `/discussions/${encodeURIComponent(threadId)}/reactions`, {
     method: active ? 'POST' : 'DELETE',
-    ...(reaction !== 'meToo' ? { body: JSON.stringify({ emoji: reaction }) } : {}),
+    ...(reaction === 'meToo' ? {} : { body: JSON.stringify(reaction === 'upvote' || reaction === 'downvote' ? { vote: reaction } : { emoji: reaction }) }),
   });
 
 export const createDiscussionEntry = (course, body, admin = false) =>
@@ -814,8 +816,11 @@ export const restoreDiscussionEntry = (entryId) =>
 export const endorseDiscussionEntry = (entryId, endorsed) =>
   adminFetch(`/admin/discussion-entries/${encodeURIComponent(entryId)}/endorse`, jsonOptions('POST', { endorsed }));
 
-export const setDiscussionEntryReaction = (entryId, reaction, active) =>
-  apiFetch(`/discussion-entries/${encodeURIComponent(entryId)}/reactions`, { method: active ? 'POST' : 'DELETE' });
+export const setDiscussionEntryReaction = (entryId, reaction, active, admin = false) =>
+  discussionFetch(admin, `/discussion-entries/${encodeURIComponent(entryId)}/reactions`, {
+    method: active ? 'POST' : 'DELETE',
+    body: JSON.stringify({ vote: reaction }),
+  });
 
 export const getDiscussionRevisions = ({ threadId, entryId }, admin = false) => {
   const query = entryId ? discussionQuery(null, { entryId }) : '';
@@ -840,6 +845,46 @@ export const markDiscussionNotificationRead = (notificationId, read = true) =>
 
 export const markAllDiscussionNotificationsRead = () =>
   apiFetch('/discussion-notifications', { method: 'POST' });
+
+function normalizeDiscussionKarmaStudent(student) {
+  return {
+    ...student,
+    counts: { ...(student.counts || {}) },
+    earnedByRule: { ...(student.earnedByRule || {}) },
+    lostByRule: { ...(student.lostByRule || {}) },
+  };
+}
+
+export function normalizeDiscussionKarma(data) {
+  return {
+    courseYearId: data?.courseYearId,
+    termId: data?.termId,
+    rules: { ...(data?.rules || data?.settings || {}) },
+    levels: [...(data?.levels || data?.settings?.levels || [])],
+    leaderboard: listFrom(data, 'leaderboard', 'students', 'items').map(normalizeDiscussionKarmaStudent),
+    self: data?.self ? normalizeDiscussionKarmaStudent(data.self) : null,
+  };
+}
+
+export const getDiscussionKarma = (course, admin = false) =>
+  discussionFetch(admin, `/discussion-karma${discussionQuery(course)}`).then(normalizeDiscussionKarma);
+
+export function normalizeDiscussionKarmaSettings(data) {
+  const settings = data?.settings || data || {};
+  return {
+    ...settings,
+    levels: (settings.levels || []).map((level) => ({ ...level })),
+  };
+}
+
+export const getDiscussionKarmaSettings = (course) =>
+  adminFetch(`/admin/discussion-karma/settings${discussionQuery(course)}`).then(normalizeDiscussionKarmaSettings);
+
+export const saveDiscussionKarmaSettings = (course, settings) =>
+  adminFetch(`/admin/discussion-karma/settings${discussionQuery(course)}`, jsonOptions('PUT', { settings })).then(normalizeDiscussionKarmaSettings);
+
+export const resetDiscussionKarmaSettings = (course) =>
+  adminFetch(`/admin/discussion-karma/settings${discussionQuery(course)}`, { method: 'DELETE' }).then(normalizeDiscussionKarmaSettings);
 
 export const getMyDiscussionStats = (course) =>
   apiFetch(`/discussion-stats${discussionQuery(course)}`).then((data) => {

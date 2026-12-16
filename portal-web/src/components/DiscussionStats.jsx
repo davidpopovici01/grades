@@ -15,6 +15,14 @@ const COLUMNS = [
   ['pollVotes', 'Poll votes'], ['threadsRead', 'Read'], ['lastActiveAt', 'Last active'],
 ];
 
+const ALL_TIME_METRICS = [
+  ['karma', 'Karma (all time)'], ['level', 'Level (all time)'], ['title', 'Title (all time)'], ['rank', 'Rank (all time)'],
+  ['earned', 'Earned (all time)'], ['lost', 'Lost (all time)'], ['net', 'Net before minimum (all time)'],
+  ['pointsToNextLevel', 'Points to next level (all time)'], ['downvotesReceived', 'Downvotes received (all time)'],
+];
+
+const hasField = (container, key) => Object.prototype.hasOwnProperty.call(container || {}, key);
+
 function valueFrom(container, key) {
   const aliases = { threadsRead: 'reads', lastActiveAt: 'lastActivityAt' };
   return Number(container?.[key] ?? container?.[aliases[key]] ?? container?.[`${key}Count`] ?? 0);
@@ -42,6 +50,24 @@ function SummaryCards({ stats, admin }) {
         </div>
       ))}
     </dl>
+  );
+}
+
+function AllTimeKarma({ stats }) {
+  const metrics = ALL_TIME_METRICS.filter(([key]) => hasField(stats, key));
+  if (metrics.length === 0) return null;
+  return (
+    <section aria-labelledby="all-time-karma-heading">
+      <h3 id="all-time-karma-heading" className="mb-3 text-sm font-semibold text-gray-900">All-time karma</h3>
+      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+        {metrics.map(([key, label]) => (
+          <div key={key} className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+            <dt className="text-xs font-medium text-gray-500">{label}</dt>
+            <dd className="mt-1 break-words text-xl font-bold text-gray-900">{key === 'title' ? stats.title : valueFrom(stats, key).toLocaleString()}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
   );
 }
 
@@ -84,6 +110,10 @@ export function DiscussionStats({ course, admin = false, onClose }) {
   }, [course, admin]);
 
   const students = useMemo(() => stats?.students || stats?.perStudent || stats?.participation || [], [stats]);
+  const columns = useMemo(() => {
+    const allTimeColumns = ALL_TIME_METRICS.filter(([key]) => students.some((student) => hasField(student, key)));
+    return [COLUMNS[0], ...allTimeColumns, ...COLUMNS.slice(1)];
+  }, [students]);
   const visibleStudents = useMemo(() => {
     const query = studentSearch.trim().toLowerCase();
     return students.filter((student) => {
@@ -128,6 +158,7 @@ export function DiscussionStats({ course, admin = false, onClose }) {
       {error && <DiscussionError error={error} onRetry={load} />}
       {!stats && !error ? <DiscussionLoading label="Calculating activity…" /> : stats && <>
         <SummaryCards stats={stats} admin={admin} />
+        {!admin && <AllTimeKarma stats={stats} />}
         {admin && <dl className="grid gap-3 sm:grid-cols-3">
           {[['Average first response', durationMinutes(Number(stats.summary?.averageFirstResponseSeconds || 0) / 60)], ['Average resolution time', durationMinutes(Number(stats.summary?.averageResolutionSeconds || 0) / 60)], ['Average unresolved age', durationMinutes(Number(stats.summary?.averageUnresolvedAgeSeconds || 0) / 60)]].map(([label, value]) => <div key={label} className="rounded-xl border border-gray-200 bg-white p-4"><dt className="text-xs text-gray-500">{label}</dt><dd className="mt-1 text-xl font-semibold text-gray-900">{value}</dd></div>) }
         </dl>}
@@ -138,7 +169,7 @@ export function DiscussionStats({ course, admin = false, onClose }) {
             <h3 className="font-semibold text-gray-900">Per-student activity</h3>
             <div className="flex flex-wrap gap-2"><label className="sr-only" htmlFor="student-stats-search">Search students</label><input id="student-stats-search" type="search" value={studentSearch} onChange={(event) => setStudentSearch(event.target.value)} placeholder="Find a student…" className="rounded-lg border border-gray-300 px-3 py-2 text-sm" /><label className="sr-only" htmlFor="student-participation">Filter participation</label><select id="student-participation" value={participation} onChange={(event) => setParticipation(event.target.value)} className="rounded-lg border border-gray-300 px-3 py-2 text-sm"><option value="all">Everyone</option><option value="active">Participants</option><option value="none">Nonparticipants</option></select></div>
           </div>
-          <div className="overflow-x-auto"><table className="min-w-full divide-y divide-gray-200 text-sm"><thead className="bg-gray-50"><tr>{COLUMNS.map(([key, label]) => <th key={key} scope="col" aria-sort={sort.key === key ? sort.direction === 'asc' ? 'ascending' : 'descending' : 'none'} className="whitespace-nowrap px-3 py-3 text-left text-xs font-semibold text-gray-600"><button type="button" onClick={() => changeSort(key)} className="inline-flex items-center gap-1 rounded hover:text-blue-700">{label}<span aria-hidden="true">{sort.key === key ? sort.direction === 'asc' ? '↑' : '↓' : '↕'}</span></button></th>)}</tr></thead><tbody className="divide-y divide-gray-100">{visibleStudents.map((student) => <tr key={student.studentId || student.id || student.username} className="hover:bg-gray-50">{COLUMNS.map(([key]) => <td key={key} className={`whitespace-nowrap px-3 py-3 ${key === 'name' ? 'font-medium text-gray-900' : 'text-gray-600'}`}>{key === 'name' ? student.name || student.displayName || student.username : key === 'lastActiveAt' ? student.lastActiveAt ? formatDiscussionDate(student.lastActiveAt) : 'Never' : valueFrom(student, key).toLocaleString()}</td>)}</tr>)}</tbody></table></div>
+          <div className="overflow-x-auto"><table className="min-w-full divide-y divide-gray-200 text-sm"><thead className="bg-gray-50"><tr>{columns.map(([key, label]) => <th key={key} scope="col" aria-sort={sort.key === key ? sort.direction === 'asc' ? 'ascending' : 'descending' : 'none'} className="whitespace-nowrap px-3 py-3 text-left text-xs font-semibold text-gray-600"><button type="button" onClick={() => changeSort(key)} className="inline-flex items-center gap-1 rounded hover:text-blue-700">{label}<span aria-hidden="true">{sort.key === key ? sort.direction === 'asc' ? '↑' : '↓' : '↕'}</span></button></th>)}</tr></thead><tbody className="divide-y divide-gray-100">{visibleStudents.map((student) => <tr key={student.studentId || student.id || student.username} className="hover:bg-gray-50">{columns.map(([key]) => <td key={key} className={`whitespace-nowrap px-3 py-3 ${key === 'name' ? 'font-medium text-gray-900' : 'text-gray-600'}`}>{key === 'name' ? student.name || student.displayName || student.username : key === 'title' ? student.title : key === 'lastActiveAt' ? student.lastActiveAt ? formatDiscussionDate(student.lastActiveAt) : 'Never' : valueFrom(student, key).toLocaleString()}</td>)}</tr>)}</tbody></table></div>
           {visibleStudents.length === 0 && <p className="p-8 text-center text-sm text-gray-500">No students match these filters.</p>}
           <div className="border-t border-gray-100 px-4 py-3 text-xs text-gray-500">Showing {visibleStudents.length} of {students.length} students</div>
         </section>}

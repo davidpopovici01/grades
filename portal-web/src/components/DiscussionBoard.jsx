@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { createDiscussion, getDiscussionCategories, getDiscussions, updateDiscussion, uploadDiscussionAttachments } from '../api';
 import { discussionError } from '../discussionFormat';
@@ -11,6 +11,7 @@ import { DiscussionThread } from './DiscussionThread';
 import { DiscussionCourseSettings } from './DiscussionCourseSettings';
 
 const INITIAL_FILTERS = { search: '', filter: 'all', type: '', categoryId: '', sort: 'activity', from: '', to: '' };
+const FILTER_PARAMS = { search: 'q', filter: 'filter', type: 'type', categoryId: 'categoryId', sort: 'sort', from: 'from', to: 'to' };
 const activityTime = (value) => {
   const time = Date.parse(value);
   return Number.isNaN(time) ? 0 : time;
@@ -18,9 +19,12 @@ const activityTime = (value) => {
 
 export function DiscussionBoard({ course, admin = false, readOnly = false, accountId = 'account' }) {
   const { threadId } = useParams();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
-  const [filters, setFilters] = useState(INITIAL_FILTERS);
+  const filters = useMemo(() => Object.fromEntries(Object.entries(FILTER_PARAMS).map(([key, parameter]) => [
+    key,
+    searchParams.get(parameter) || INITIAL_FILTERS[key],
+  ])), [searchParams]);
   const [feed, setFeed] = useState({ threads: [], nextCursor: '', total: 0 });
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -52,7 +56,12 @@ export function DiscussionBoard({ course, admin = false, readOnly = false, accou
     }
   }, [courseIdentity]);
   const changeFilters = (next) => {
-    setFilters(next);
+    const params = new URLSearchParams(searchParams);
+    for (const [key, parameter] of Object.entries(FILTER_PARAMS)) {
+      if (next[key] && next[key] !== INITIAL_FILTERS[key]) params.set(parameter, next[key]);
+      else params.delete(parameter);
+    }
+    setSearchParams(params, { replace: true });
     setCursor('');
     setCursorHistory([]);
   };
@@ -184,6 +193,7 @@ export function DiscussionBoard({ course, admin = false, readOnly = false, accou
       <header className="flex shrink-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <h1 className="text-xl font-bold tracking-tight text-gray-900 sm:text-2xl">Class Q&amp;A</h1>
         <div className="flex flex-wrap gap-2">
+          <Link to={`${basePath}/karma`} className={discussionButtonClass}>Leaderboard</Link>
           {admin ? (
             <>
               <Link to="/admin/discussion/stats" className={discussionButtonClass}>Statistics</Link>

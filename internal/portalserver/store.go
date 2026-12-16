@@ -185,6 +185,9 @@ func (s *Store) migrate() error {
 	if err := s.migrateDiscussions(); err != nil {
 		return err
 	}
+	if err := s.migrateDiscussionKarma(); err != nil {
+		return err
+	}
 	return s.migrateAdminNotifications()
 }
 

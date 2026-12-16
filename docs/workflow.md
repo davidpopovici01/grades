@@ -319,11 +319,64 @@ See [`portal-deployment.md`](portal-deployment.md) for setup.
 
 The portal's **Discussion** page is separate from grade snapshots. Students can ask questions, start statements or discussions, answer classmates, comment, upload images with alt text, vote in polls, follow threads, and bookmark or search class posts. Questions can be marked resolved by accepting an answer; teacher endorsements are a separate quality signal.
 
-Students can display their names or choose **Anonymous to classmates**. Anonymous authors receive a pseudonym that is stable within one thread but changes across threads. The teacher always sees the real author, including in participation reports and moderation tools. **Private to teacher** is a separate option for questions classmates should not see.
+Students can display their names or choose **Anonymous to classmates**. Anonymous authors receive a pseudonym that is stable within one thread but changes across threads. The teacher always sees the real author, including in participation reports and moderation tools, with an **Anonymous to classmates** label beside the real name. **Private to teacher** is a separate option for questions classmates should not see.
 
 Use **Admin → Discussion** to create and schedule announcements, organize categories and posting templates, answer or endorse questions, pin or lock threads, handle duplicates, review edits, approve or decline pending posts, add staff-only notes, and temporarily restrict posting. The statistics view reports each student's questions, statements, answers, comments, accepted answers, endorsements, helpful votes, and poll participation, plus class response times and nonparticipants. Reports can be filtered and exported as CSV. These measurements do not automatically change any grade.
 
-Notifications are in-app rather than email. Students see only their own statistics, not a class leaderboard. Discussion content remains available to the teacher if a student leaves the roster, but that student loses access; deleting a published course also deletes its discussion records and uploaded images.
+#### Karma And The Leaderboard
+
+Each course has an all-time karma leaderboard. Karma measures discussion participation; it does not affect academic grades. The teacher can change every value below under **Discussion → Course settings → Karma**. Changing a rule recalculates existing activity immediately.
+
+Default earning rules:
+
+| Action | Karma |
+|---|---:|
+| Publish a question | +5 for the author |
+| Publish a statement, discussion, or poll | +3 for the author |
+| Post an answer | +5 for the answer author |
+| Post a normal comment | +1 for the comment author |
+| Participate in a poll | +1 per poll |
+| Upvote a classmate's question | +1 for the voter and +5 for the question author |
+| Mark a classmate's answer Helpful | +1 for the voter and +5 for the answer author |
+| Have an answer accepted | +15 for the answer author |
+| Have an answer accepted on your question | +5 for the asker |
+| Receive a teacher endorsement | +5 for the answer author |
+| Use **I have this question too** | +1 for the participant and +2 for the question author |
+| React to a classmate's thread with emoji | +1 for the reactor and +1 for the author, once per classmate per thread |
+| Have a classmate follow or bookmark your thread | +1 for the author per classmate and action |
+
+The asker receives the +5 acceptance bonus even when the teacher selects an answer on their behalf. Accepting one's own answer gives no acceptance bonus. Teacher content, staff-only notes, self-interactions, and automatic self-follows earn nothing. Reading, editing, uploading images, and changing a poll vote add no separate points. Multiple emoji on one thread do not increase its interaction award.
+
+Default losses:
+
+| Action | Karma |
+|---|---:|
+| Student downvote on a question or answer | −2 for the author per student |
+| Teacher downvote on a question or answer | −10 for the author |
+| Question has five or more student downvotes | Additional −10 for the author while it remains at or above five |
+
+The teacher downvote is separate from the student threshold. Casting a downvote costs the voter nothing. Students cannot vote on their own content, and upvote/Helpful and downvote are mutually exclusive per target.
+
+Removing a vote, reopening an accepted answer, removing an endorsement, unfollowing, removing a bookmark, removing Me too, or removing the last emoji reverses the associated award or loss. Pending, scheduled, hidden, or deleted content and its interactions have no karma effect; restoring content recalculates its current effect. Displayed karma cannot fall below zero by default.
+
+Default levels:
+
+| Level | Minimum karma | Title |
+|---:|---:|---|
+| 1 | 0 | Newcomer |
+| 2 | 25 | Participant |
+| 3 | 75 | Contributor |
+| 4 | 150 | Helper |
+| 5 | 300 | Expert |
+| 6 | 600 | Mentor |
+| 7 | 1000 | Master |
+| 8 | 1500 | Grandmaster |
+
+Levels continue without a maximum. By default, each additional 500 karma advances one level: 2000 is Level 9 — Grandmaster II, then 2500 is Level 10 — Grandmaster III. The teacher can customize title names, thresholds, and the later-level interval.
+
+The leaderboard uses current roster names and aggregate activity only. It does not reveal voter identities, private thread content, or which anonymous posts earned points. Students can see their own detailed points breakdown; the teacher can see all breakdowns and include karma in the CSV report.
+
+Notifications are in-app rather than email. Discussion content remains available to the teacher if a student leaves the roster, but that student loses access; deleting a published course also deletes its discussion records, karma settings, and uploaded images.
 
 ## 9. Backup And Repair
 

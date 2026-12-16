@@ -327,17 +327,23 @@ func (s *Server) discussionEntryJSON(actor *discussionActor, thread *DiscussionT
 	if actor.Teacher {
 		out["deletedAt"] = entry.DeletedAt
 	}
-	var helpful, reacted, revisions int
+	var helpful, reacted, downvotes, downvoted, revisions int
 	if err := s.store.db.QueryRow(`SELECT COUNT(*) FROM discussion_reactions WHERE thread_id = ? AND entry_id = ? AND kind = 'helpful'`, thread.ID, entry.ID).Scan(&helpful); err != nil {
 		return nil, err
 	}
 	if err := s.store.db.QueryRow(`SELECT COUNT(*) FROM discussion_reactions WHERE thread_id = ? AND entry_id = ? AND student_pk = ? AND kind = 'helpful'`, thread.ID, entry.ID, actor.StudentPK).Scan(&reacted); err != nil {
 		return nil, err
 	}
+	if err := s.store.db.QueryRow(`SELECT COUNT(*) FROM discussion_reactions WHERE thread_id = ? AND entry_id = ? AND kind = 'downvote'`, thread.ID, entry.ID).Scan(&downvotes); err != nil {
+		return nil, err
+	}
+	if err := s.store.db.QueryRow(`SELECT COUNT(*) FROM discussion_reactions WHERE thread_id = ? AND entry_id = ? AND student_pk = ? AND kind = 'downvote'`, thread.ID, entry.ID, actor.StudentPK).Scan(&downvoted); err != nil {
+		return nil, err
+	}
 	if err := s.store.db.QueryRow(`SELECT COUNT(*) FROM discussion_revisions WHERE thread_id = ? AND entry_id = ?`, thread.ID, entry.ID).Scan(&revisions); err != nil {
 		return nil, err
 	}
-	out["helpfulCount"], out["helpful"], out["revisionCount"] = helpful, reacted > 0, revisions
+	out["helpfulCount"], out["helpful"], out["downvoteCount"], out["downvote"], out["revisionCount"] = helpful, reacted > 0, downvotes, downvoted > 0, revisions
 	attachments, err := s.store.DiscussionAttachments(thread.ID, &entry.ID)
 	if err != nil {
 		return nil, err
