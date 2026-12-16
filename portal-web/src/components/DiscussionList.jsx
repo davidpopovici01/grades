@@ -3,11 +3,15 @@ import { discussionAuthor, discussionType, formatRelativeDate, reactionState } f
 import { DiscussionBadge, DiscussionEmpty } from './DiscussionUI';
 
 function ThreadBadges({ thread }) {
+  const question = thread.type === 'question' || !thread.type;
+  const accepted = Boolean(thread.acceptedAnswerId || thread.resolved);
   return (
     <>
+      {thread.unread && <DiscussionBadge tone="red"><span className="h-1.5 w-1.5 rounded-full bg-red-600" aria-hidden="true" />Unread</DiscussionBadge>}
+      {accepted && <DiscussionBadge tone="green">✓ Accepted</DiscussionBadge>}
+      {question && !accepted && Number(thread.answerCount || 0) === 0 && <DiscussionBadge tone="amber">Unanswered</DiscussionBadge>}
       {thread.pinned && <DiscussionBadge tone="amber">Pinned</DiscussionBadge>}
       {thread.private && <DiscussionBadge tone="violet">Private</DiscussionBadge>}
-      {(thread.acceptedAnswerId || thread.resolved) && <DiscussionBadge tone="green">Resolved</DiscussionBadge>}
       {thread.endorsed && <DiscussionBadge tone="green">Endorsed</DiscussionBadge>}
       {thread.pending && <DiscussionBadge tone="amber">Pending</DiscussionBadge>}
       {thread.locked && <DiscussionBadge>Locked</DiscussionBadge>}
@@ -18,7 +22,7 @@ function ThreadBadges({ thread }) {
   );
 }
 
-export function DiscussionList({ threads, admin, loading, onNew, readOnly }) {
+export function DiscussionList({ threads, admin, loading, onNew, readOnly, selectedThreadId }) {
   if (!loading && threads.length === 0) {
     return (
       <DiscussionEmpty
@@ -29,31 +33,34 @@ export function DiscussionList({ threads, admin, loading, onNew, readOnly }) {
   }
 
   return (
-    <div className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
+    <div className="shrink-0 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
       <ul className="divide-y divide-gray-100" aria-label="Discussion posts">
         {threads.map((thread) => {
           const meToo = reactionState(thread, 'meToo');
+          const accepted = Boolean(thread.acceptedAnswerId || thread.resolved);
+          const selected = String(thread.id) === String(selectedThreadId || '');
           return (
             <li key={thread.id} className="relative">
               <Link
                 to={`${admin ? '/admin' : ''}/discussion/${thread.id}`}
-                className={`block min-w-0 px-4 py-4 transition hover:bg-blue-50/50 sm:px-5 ${thread.unread ? 'border-l-4 border-l-blue-600 bg-blue-50/30 pl-3 sm:pl-4' : ''}`}
+                aria-current={selected ? 'page' : undefined}
+                className={`relative block min-w-0 px-4 py-3 transition sm:px-5 ${accepted ? 'bg-gray-50 text-gray-600 hover:bg-gray-100' : thread.unread ? 'bg-red-50/40 hover:bg-red-50/70' : 'bg-white hover:bg-blue-50/40'} ${selected ? 'z-10 ring-2 ring-inset ring-blue-500' : ''}`}
               >
-                <div className="space-y-2">
+                <span className={`absolute inset-y-0 left-0 w-1 ${accepted ? 'bg-emerald-500' : thread.unread ? 'bg-red-500' : 'bg-transparent'}`} aria-hidden="true" />
+                <div className="space-y-1.5">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <DiscussionBadge tone={thread.type === 'announcement' ? 'amber' : thread.type === 'poll' ? 'violet' : 'blue'}>{discussionType(thread)}</DiscussionBadge>
                     {thread.category?.name && <DiscussionBadge>{thread.category.name}</DiscussionBadge>}
                     {!thread.category?.name && thread.categoryName && <DiscussionBadge>{thread.categoryName}</DiscussionBadge>}
                     <ThreadBadges thread={thread} />
-                    {thread.unread && <span className="sr-only">Unread</span>}
                   </div>
-                  <h3 className={`break-words text-base leading-6 text-gray-900 [overflow-wrap:anywhere] ${thread.unread ? 'font-bold' : 'font-semibold'}`}>{thread.title}</h3>
-                  <p className="line-clamp-2 break-words text-sm leading-5 text-gray-500">{thread.snippet || thread.body}</p>
+                  <h3 className={`break-words text-sm leading-5 [overflow-wrap:anywhere] sm:text-[15px] ${thread.unread ? 'font-bold' : 'font-semibold'} ${accepted ? 'text-gray-600' : 'text-gray-900'}`}>{thread.title}</h3>
+                  <p className="line-clamp-2 break-words text-xs leading-5 text-gray-500">{thread.snippet || thread.body}</p>
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500">
-                    <span className="font-medium text-gray-700">{discussionAuthor(thread, admin)}</span>
+                    <span className="font-medium text-gray-600">{discussionAuthor(thread, admin)}</span>
                     <span title={thread.lastActivityAt || thread.createdAt}>{formatRelativeDate(thread.lastActivityAt || thread.createdAt)}</span>
                     {(thread.type === 'question' || !thread.type) && <span>{Number(thread.answerCount || 0)} {Number(thread.answerCount || 0) === 1 ? 'answer' : 'answers'}</span>}
-                    <span>{Number(thread.commentCount || 0)} comments</span>
+                    {Number(thread.commentCount || 0) > 0 && <span>{Number(thread.commentCount)} comments</span>}
                     {meToo.count > 0 && <span>{meToo.count} me too</span>}
                     {thread.following && <span>Following</span>}
                   </div>

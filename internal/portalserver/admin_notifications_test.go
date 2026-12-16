@@ -186,6 +186,198 @@ func TestAdminQuestionNotificationsLifecycle(t *testing.T) {
 	}
 }
 
+func TestTeacherQuestionUnreadLifecycle(t *testing.T) {
+	server, handler, john, jane := newDiscussionTestServer(t)
+	publicID := createDiscussionForTest(t, handler, john, map[string]any{"title": "Public unread question"})
+	privateID := createDiscussionForTest(t, handler, john, map[string]any{"title": "Private unread question", "private": true})
+	rec := adminRequest(t, handler, http.MethodPost, "/api/admin/discussions/categories", map[string]any{
+		"courseYearId": 1, "termId": 1, "name": "Unread review", "approvalRequired": true,
+	})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create approval category: %d %s", rec.Code, rec.Body.String())
+	}
+	category := decodeDiscussionObject(t, rec, "category")
+	pendingID := createDiscussionForTest(t, handler, jane, map[string]any{
+		"title": "Pending unread question", "categoryId": category["id"],
+	})
+	statementID := createDiscussionForTest(t, handler, john, map[string]any{"kind": "statement", "title": "Read statement"})
+	teacherQuestionID := createAdminDiscussionForTest(t, handler, map[string]any{"kind": "question", "title": "Teacher question"})
+
+	adminFeed := func(query string) map[int64]bool {
+		t.Helper()
+		rec := adminRequest(t, handler, http.MethodGet, "/api/admin/discussions?courseYearId=1&termId=1&limit=100"+query, nil)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("teacher feed %s: %d %s", query, rec.Code, rec.Body.String())
+		}
+		var response struct {
+			Threads []struct {
+				ID     int64 `json:"id"`
+				Unread bool  `json:"unread"`
+			} `json:"threads"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &response); err != nil {
+			t.Fatal(err)
+		}
+		unread := map[int64]bool{}
+		for _, thread := range response.Threads {
+			unread[thread.ID] = thread.Unread
+		}
+		return unread
+	}
+	studentUnreadIDs := func(cookies []*http.Cookie) map[int64]bool {
+		t.Helper()
+		rec := discussionStudentRequest(t, handler, cookies, http.MethodGet,
+			"/api/discussions?courseYearId=1&termId=1&kind=question&unread=true&limit=100", nil)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("student unread feed: %d %s", rec.Code, rec.Body.String())
+		}
+		var response struct {
+			Threads []struct {
+				ID int64 `json:"id"`
+			} `json:"threads"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &response); err != nil {
+			t.Fatal(err)
+		}
+		ids := map[int64]bool{}
+		for _, thread := range response.Threads {
+			ids[thread.ID] = true
+		}
+		return ids
+	}
+	notificationByThread := func() map[int64]AdminNotification {
+		t.Helper()
+		listed := adminNotificationsForTest(t, handler)
+		byThread := map[int64]AdminNotification{}
+		for _, notification := range listed.Notifications {
+			byThread[notification.ThreadID] = notification
+		}
+		return byThread
+	}
+
+	all := adminFeed("")
+	if len(all) != 5 || !all[publicID] || !all[privateID] || !all[pendingID] || all[statementID] || all[teacherQuestionID] {
+		t.Fatalf("initial teacher unread states = %v", all)
+	}
+	unread := adminFeed("&unread=true")
+	if len(unread) != 3 || !unread[publicID] || !unread[privateID] || !unread[pendingID] {
+		t.Fatalf("initial teacher unread filter = %v", unread)
+	}
+	if pending := adminFeed("&unread=true&pending=true"); len(pending) != 1 || !pending[pendingID] {
+		t.Fatalf("unread/pending filter = %v, want only %d", pending, pendingID)
+	}
+	notifications := notificationByThread()
+	if len(notifications) != 3 || notifications[privateID].ReadAt != nil || notifications[pendingID].ReadAt != nil {
+		t.Fatalf("initial question notifications = %+v", notifications)
+	}
+
+	rec = discussionStudentRequest(t, handler, jane, http.MethodGet, fmt.Sprintf("/api/discussions/%d", publicID), nil)
+	studentThread := decodeDiscussionObject(t, rec, "thread")
+	if studentThread["unread"] != false {
+		t.Fatalf("student detail remained unread after GET: %+v", studentThread)
+	}
+	if ids := studentUnreadIDs(jane); len(ids) != 2 || !ids[pendingID] || !ids[teacherQuestionID] {
+		t.Fatalf("Jane unread questions after detail GET = %v, want %d and %d", ids, pendingID, teacherQuestionID)
+	}
+	if ids := studentUnreadIDs(john); len(ids) != 3 || !ids[publicID] || !ids[privateID] || !ids[teacherQuestionID] {
+		t.Fatalf("John unread questions changed for another student: %v", ids)
+	}
+	if listed := adminNotificationsForTest(t, handler); listed.UnreadCount != 3 {
+		t.Fatalf("student detail changed teacher bell count: %+v", listed)
+	}
+	if unread = adminFeed("&unread=true"); len(unread) != 3 || !unread[publicID] {
+		t.Fatalf("student detail cleared teacher unread state: %v", unread)
+	}
+
+	rec = adminRequest(t, handler, http.MethodGet, fmt.Sprintf("/api/admin/discussions/%d", privateID), nil)
+	teacherThread := decodeDiscussionObject(t, rec, "thread")
+	if teacherThread["unread"] != false {
+		t.Fatalf("teacher direct-open response remained unread: %+v", teacherThread)
+	}
+	if listed := adminNotificationsForTest(t, handler); listed.UnreadCount != 2 {
+		t.Fatalf("teacher direct-open bell count = %+v, want 2", listed)
+	}
+	notifications = notificationByThread()
+	if notifications[privateID].ReadAt == nil {
+		t.Fatal("teacher direct-open did not persist notification read_at")
+	}
+	firstReadAt := notifications[privateID].ReadAt
+	rec = adminRequest(t, handler, http.MethodGet, fmt.Sprintf("/api/admin/discussions/%d", privateID), nil)
+	teacherThread = decodeDiscussionObject(t, rec, "thread")
+	notifications = notificationByThread()
+	if teacherThread["unread"] != false || notifications[privateID].ReadAt == nil || *notifications[privateID].ReadAt != *firstReadAt {
+		t.Fatalf("repeat teacher direct-open changed read state: thread=%+v notification=%+v", teacherThread, notifications[privateID])
+	}
+	if listed := adminNotificationsForTest(t, handler); listed.UnreadCount != 2 {
+		t.Fatalf("repeat teacher direct-open changed bell count: %+v", listed)
+	}
+	if unread = adminFeed("&unread=true"); len(unread) != 2 || unread[privateID] || !unread[publicID] || !unread[pendingID] {
+		t.Fatalf("teacher unread filter after direct-open = %v", unread)
+	}
+
+	reopened, err := NewStore(server.config.DBPath)
+	if err != nil {
+		t.Fatalf("reopen portal store: %v", err)
+	}
+	persisted, _, err := reopened.ListDiscussionThreads(DiscussionFilter{CourseYearID: 1, TermID: 1, Teacher: true, Unread: true, Limit: 100})
+	if err != nil {
+		reopened.Close()
+		t.Fatalf("list persisted teacher unread threads: %v", err)
+	}
+	persistedIDs := map[int64]bool{}
+	for _, thread := range persisted {
+		persistedIDs[thread.ID] = true
+	}
+	if len(persistedIDs) != 2 || !persistedIDs[publicID] || !persistedIDs[pendingID] || persistedIDs[privateID] {
+		reopened.Close()
+		t.Fatalf("persisted teacher unread IDs = %v", persistedIDs)
+	}
+	_, persistedBell, err := reopened.ListAdminNotifications()
+	if err != nil {
+		reopened.Close()
+		t.Fatalf("list persisted notifications: %v", err)
+	}
+	if persistedBell != 2 {
+		reopened.Close()
+		t.Fatalf("persisted bell count = %d, want 2", persistedBell)
+	}
+	if err := reopened.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	pendingNotificationID := notifications[pendingID].ID
+	rec = adminRequest(t, handler, http.MethodPost, fmt.Sprintf("/api/admin/notifications/%d", pendingNotificationID), nil)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"unreadCount":1`) {
+		t.Fatalf("bell open pending question: %d %s", rec.Code, rec.Body.String())
+	}
+	if unread = adminFeed("&unread=true"); len(unread) != 1 || !unread[publicID] {
+		t.Fatalf("bell open did not clear pending feed unread: %v", unread)
+	}
+
+	rec = adminRequest(t, handler, http.MethodGet, fmt.Sprintf("/api/admin/discussions/%d", publicID), nil)
+	teacherThread = decodeDiscussionObject(t, rec, "thread")
+	if teacherThread["unread"] != false {
+		t.Fatalf("public teacher direct-open response remained unread: %+v", teacherThread)
+	}
+	if listed := adminNotificationsForTest(t, handler); listed.UnreadCount != 0 {
+		t.Fatalf("final teacher bell count = %+v, want 0", listed)
+	}
+	if unread = adminFeed("&unread=true"); len(unread) != 0 {
+		t.Fatalf("final teacher unread filter = %v, want empty", unread)
+	}
+	if ids := studentUnreadIDs(john); len(ids) != 3 || !ids[publicID] || !ids[privateID] || !ids[teacherQuestionID] {
+		t.Fatalf("teacher reads changed student unread questions: %v", ids)
+	}
+	rec = discussionStudentRequest(t, handler, john, http.MethodGet, fmt.Sprintf("/api/discussions/%d", publicID), nil)
+	studentThread = decodeDiscussionObject(t, rec, "thread")
+	if studentThread["unread"] != false {
+		t.Fatalf("student read behavior regressed: %+v", studentThread)
+	}
+	if ids := studentUnreadIDs(john); len(ids) != 2 || !ids[privateID] || !ids[teacherQuestionID] {
+		t.Fatalf("student unread questions after own detail GET = %v, want %d and %d", ids, privateID, teacherQuestionID)
+	}
+}
+
 func TestAdminNotificationUnreadCountExceedsHistoryLimit(t *testing.T) {
 	server, handler, _, _ := newDiscussionTestServer(t)
 	for i := 0; i < 205; i++ {

@@ -148,6 +148,12 @@ func (s *Store) MarkAdminNotificationRead(id int64) (bool, int, error) {
 	return true, unread, nil
 }
 
+func (s *Store) MarkAdminQuestionNotificationRead(threadID int64) error {
+	_, err := s.db.Exec(`UPDATE admin_notifications SET read_at = COALESCE(read_at, ?)
+		WHERE thread_id = ? AND kind = ?`, discussionNow(), threadID, adminNotificationNewQuestion)
+	return err
+}
+
 func (s *Store) MarkAllAdminNotificationsRead() error {
 	_, err := s.db.Exec(`UPDATE admin_notifications SET read_at = ? WHERE read_at IS NULL`, discussionNow())
 	return err

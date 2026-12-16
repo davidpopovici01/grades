@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { createDiscussion, getDiscussionCategories, getDiscussions, updateDiscussion, uploadDiscussionAttachments } from '../api';
 import { discussionError } from '../discussionFormat';
 import { DiscussionComposer } from './DiscussionComposer';
 import { DiscussionError, discussionButtonClass, discussionPrimaryButtonClass } from './DiscussionUI';
 import { DiscussionFilters } from './DiscussionFilters';
-import { DiscussionLanding } from './DiscussionLanding';
 import { DiscussionList } from './DiscussionList';
 import { DiscussionStats } from './DiscussionStats';
 import { DiscussionThread } from './DiscussionThread';
@@ -19,6 +18,7 @@ const activityTime = (value) => {
 
 export function DiscussionBoard({ course, admin = false, readOnly = false, accountId = 'account' }) {
   const { threadId } = useParams();
+  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const [filters, setFilters] = useState(INITIAL_FILTERS);
   const [feed, setFeed] = useState({ threads: [], nextCursor: '', total: 0 });
@@ -38,6 +38,8 @@ export function DiscussionBoard({ course, admin = false, readOnly = false, accou
   const previousCourse = useRef(courseIdentity);
   const feedRequest = useRef(0);
   const categoryRequest = useRef(0);
+  const announcementRequest = useRef(0);
+  const announcementAttempt = useRef('');
   const readThreads = useRef(new Map());
   useEffect(() => {
     if (previousCourse.current !== courseIdentity) {
@@ -54,14 +56,35 @@ export function DiscussionBoard({ course, admin = false, readOnly = false, accou
     setCursor('');
     setCursorHistory([]);
   };
-  const showLanding = !threadId
-    && !filters.search
+  const unfiltered = !filters.search
     && filters.filter === 'all'
     && !filters.type
     && !filters.categoryId
     && !filters.from
     && !filters.to
     && filters.sort === 'activity';
+  const openDefaultAnnouncement = !threadId && unfiltered && searchParams.get('posts') !== '1';
+
+  useEffect(() => {
+    if (!openDefaultAnnouncement || announcementAttempt.current === courseIdentity) return undefined;
+    announcementAttempt.current = courseIdentity;
+    const request = ++announcementRequest.current;
+    let active = true;
+    getDiscussions(course, { type: 'announcement', sort: 'newest', limit: 1 }, admin)
+      .then((data) => {
+        const announcement = data.threads[0];
+        if (active && request === announcementRequest.current && announcement) {
+          navigate(`${basePath}/${announcement.id}`, { replace: true });
+        }
+      })
+      .catch(() => {
+        if (request === announcementRequest.current) announcementAttempt.current = '';
+      });
+    return () => {
+      active = false;
+      announcementAttempt.current = '';
+    };
+  }, [admin, basePath, course, courseIdentity, navigate, openDefaultAnnouncement]);
 
   const loadFeed = useCallback(() => {
     if (!course) return Promise.resolve();
@@ -99,6 +122,13 @@ export function DiscussionBoard({ course, admin = false, readOnly = false, accou
       .then((data) => { if (request === categoryRequest.current) setCategories(data); })
       .catch((err) => { if (request === categoryRequest.current) setError(discussionError(err)); });
   }, [course, admin, refreshVersion]);
+
+  useEffect(() => {
+    if (!admin) return undefined;
+    const refreshUnread = () => setRefreshVersion((version) => version + 1);
+    window.addEventListener('admin-notifications:changed', refreshUnread);
+    return () => window.removeEventListener('admin-notifications:changed', refreshUnread);
+  }, [admin]);
 
   const refresh = () => {
     setRefreshVersion((version) => version + 1);
@@ -146,14 +176,13 @@ export function DiscussionBoard({ course, admin = false, readOnly = false, accou
         ? { ...thread, unread: false }
         : thread),
     }));
-  }, []);
-
-  const viewUnanswered = () => changeFilters({ ...INITIAL_FILTERS, filter: 'unanswered' });
+    if (admin) window.dispatchEvent(new CustomEvent('admin-discussion:opened'));
+  }, [admin]);
 
   return (
-    <div className="space-y-5">
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <h1 className="text-2xl font-bold tracking-tight text-gray-900">Class Q&amp;A</h1>
+    <div className={`flex min-h-0 flex-col gap-4 lg:h-full lg:flex-1 ${showStats ? 'overflow-y-auto lg:overscroll-contain' : ''}`}>
+      <header className="flex shrink-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <h1 className="text-xl font-bold tracking-tight text-gray-900 sm:text-2xl">Class Q&amp;A</h1>
         <div className="flex flex-wrap gap-2">
           {admin ? (
             <>
@@ -170,14 +199,14 @@ export function DiscussionBoard({ course, admin = false, readOnly = false, accou
       </header>
 
       {error && <DiscussionError error={error} onRetry={refresh} />}
-      {notice && <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800" role="status">{notice}</p>}
-      {showStats && !admin && <DiscussionStats course={course} onClose={() => setShowStats(false)} />}
+      {notice && <p className="shrink-0 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800" role="status">{notice}</p>}
+      {showStats && !admin && <div className="shrink-0"><DiscussionStats course={course} onClose={() => setShowStats(false)} /></div>}
       {showSettings && admin && <DiscussionCourseSettings course={course} categories={categories} onClose={() => setShowSettings(false)} onChanged={refresh} />}
 
-      <div className={`grid items-start gap-5 ${threadId ? 'lg:grid-cols-[minmax(300px,380px)_minmax(0,1fr)]' : showLanding ? 'lg:grid-cols-[minmax(280px,350px)_minmax(0,1fr)]' : ''}`}>
-        <aside className={`min-w-0 space-y-4 ${threadId ? 'hidden lg:block' : ''} ${showLanding ? 'order-2 lg:order-1' : ''}`} aria-label="Discussion feed">
+      <div className={`grid min-w-0 gap-4 lg:overflow-hidden ${showStats ? 'min-h-[360px] shrink-0 lg:h-[360px]' : 'min-h-0 flex-1'} ${threadId ? 'lg:grid-cols-[minmax(300px,360px)_minmax(0,1fr)]' : ''}`}>
+        <aside className={`flex min-h-0 min-w-0 flex-col gap-3 lg:overflow-y-auto lg:overscroll-contain lg:pr-1 ${threadId ? 'hidden lg:flex' : ''}`} aria-label="Discussion feed">
           <DiscussionFilters filters={filters} categories={categories} admin={admin} onChange={changeFilters} onClear={() => changeFilters(INITIAL_FILTERS)} />
-          <DiscussionList threads={feed.threads} admin={admin} loading={loading} onNew={() => setComposer({})} readOnly={readOnly} />
+          <DiscussionList threads={feed.threads} admin={admin} loading={loading} onNew={() => setComposer({})} readOnly={readOnly} selectedThreadId={threadId} />
           {(cursorHistory.length > 0 || feed.nextCursor) && (
             <nav className="flex items-center justify-between gap-2" aria-label="Discussion pages">
               <button type="button" onClick={previousPage} disabled={!cursorHistory.length} className={discussionButtonClass}>Previous</button>
@@ -187,25 +216,9 @@ export function DiscussionBoard({ course, admin = false, readOnly = false, accou
           )}
         </aside>
 
-        {(threadId || showLanding) && (
-          <section className={`min-w-0 ${showLanding ? 'order-1 lg:order-2' : ''}`} aria-label={threadId ? 'Selected discussion' : 'Discussion overview'}>
-            {threadId ? (
-              <DiscussionThread key={`${threadId}-${admin}`} course={course} threadId={threadId} admin={admin} readOnly={readOnly} categories={categories} refreshVersion={refreshVersion} onChanged={refresh} onEdit={(thread) => setComposer({ editing: thread })} onRead={handleRead} />
-            ) : (
-              <DiscussionLanding
-                key={courseIdentity}
-                course={course}
-                admin={admin}
-                readOnly={readOnly}
-                categories={categories}
-                refreshVersion={refreshVersion}
-                onChanged={refresh}
-                onEdit={(thread) => setComposer({ editing: thread })}
-                onNew={() => setComposer({})}
-                onRead={handleRead}
-                onViewUnanswered={viewUnanswered}
-              />
-            )}
+        {threadId && (
+          <section className="min-h-0 min-w-0 lg:overflow-y-auto lg:overscroll-contain lg:pr-1" aria-label="Selected discussion">
+            <DiscussionThread key={`${threadId}-${admin}`} course={course} threadId={threadId} admin={admin} readOnly={readOnly} categories={categories} refreshVersion={refreshVersion} onChanged={refresh} onEdit={(thread) => setComposer({ editing: thread })} onRead={handleRead} />
           </section>
         )}
       </div>

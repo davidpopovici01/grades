@@ -48,6 +48,7 @@ export function AdminDiscussion({ stats = false }) {
     let active = true;
     getDiscussion(null, threadId, true)
       .then((data) => {
+        window.dispatchEvent(new CustomEvent('admin-discussion:opened'));
         if (!active) return;
         const key = courseKey(data.thread);
         setSelectedKey(key);
@@ -68,9 +69,9 @@ export function AdminDiscussion({ stats = false }) {
   const waitingForThreadCourse = Boolean(threadId && resolvedThreadKey !== `${threadId}:${selectedKey}`);
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <AdminNav courses={courses || []} selectedKey={selectedKey} onSelectCourse={setSelectedKey} wide crumb={stats ? 'Discussion statistics' : 'Class Q&A'} />
-      <main className={`${widePageClass} py-6`}>
+    <div className={`min-h-screen bg-gray-50 ${stats ? '' : 'flex h-screen h-dvh flex-col overflow-hidden'}`}>
+      <div className="shrink-0"><AdminNav courses={courses || []} selectedKey={selectedKey} onSelectCourse={setSelectedKey} wide crumb={stats ? 'Discussion statistics' : 'Class Q&A'} /></div>
+      <main className={`${widePageClass} py-4 sm:py-6 ${stats ? '' : 'flex min-h-0 flex-1 flex-col overflow-y-auto lg:overflow-hidden'}`}>
         {error && <DiscussionError error={error} onRetry={loadCourses} />}
         {!courses && !error ? <DiscussionLoading label="Loading courses…" /> : courses?.length === 0 ? (
           <div className={`${cardClass} px-4 py-12 text-center text-sm text-gray-500 sm:px-6`}>Publish a course before starting class discussions.</div>

@@ -8,7 +8,7 @@ export function DiscussionBadge({ children, tone = 'gray' }) {
     violet: 'bg-violet-50 text-violet-700 border-violet-200',
   };
   return (
-    <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium ${tones[tone] || tones.gray}`}>
+    <span className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] font-medium leading-4 ${tones[tone] || tones.gray}`}>
       {children}
     </span>
   );
