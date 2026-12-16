@@ -1,7 +1,6 @@
 export const KARMA_EARN_RULES = [
   { key: 'questionPublished', label: 'Publish a question', count: 'questions' },
-  { key: 'statementPublished', label: 'Publish a statement', count: 'statements' },
-  { key: 'discussionPublished', label: 'Publish a discussion', count: 'discussions' },
+  { key: 'statementPublished', label: 'Publish a statement or discussion', count: 'statements' },
   { key: 'pollPublished', label: 'Publish a poll', count: 'polls' },
   { key: 'answerPublished', label: 'Post an answer', count: 'answers' },
   { key: 'commentPublished', label: 'Post a normal comment', count: 'comments' },

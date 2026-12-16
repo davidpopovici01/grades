@@ -1,8 +1,10 @@
 package portalserver
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"unicode"
@@ -21,7 +23,6 @@ const (
 type DiscussionKarmaRules struct {
 	QuestionPublished        int `json:"questionPublished"`
 	StatementPublished       int `json:"statementPublished"`
-	DiscussionPublished      int `json:"discussionPublished"`
 	PollPublished            int `json:"pollPublished"`
 	AnswerPublished          int `json:"answerPublished"`
 	CommentPublished         int `json:"commentPublished"`
@@ -65,7 +66,6 @@ func defaultDiscussionKarmaSettings() DiscussionKarmaSettings {
 		DiscussionKarmaRules: DiscussionKarmaRules{
 			QuestionPublished:        5,
 			StatementPublished:       3,
-			DiscussionPublished:      3,
 			PollPublished:            3,
 			AnswerPublished:          5,
 			CommentPublished:         1,
@@ -110,7 +110,6 @@ func (settings *DiscussionKarmaSettings) validate() error {
 	}{
 		{"questionPublished", settings.QuestionPublished},
 		{"statementPublished", settings.StatementPublished},
-		{"discussionPublished", settings.DiscussionPublished},
 		{"pollPublished", settings.PollPublished},
 		{"answerPublished", settings.AnswerPublished},
 		{"commentPublished", settings.CommentPublished},
@@ -213,10 +212,10 @@ func (s *Store) DiscussionKarmaSettingsForCourse(courseYearID, termID int) (Disc
 	return settings, nil
 }
 
-func discussionKarmaSettingsForCourse(db dbtx, courseYearID, termID int) (DiscussionKarmaSettings, error) {
+func discussionKarmaSettingsForCourse(ctx context.Context, db *sql.Tx, courseYearID, termID int) (DiscussionKarmaSettings, error) {
 	settings := defaultDiscussionKarmaSettings()
 	var raw string
-	err := db.QueryRow(`SELECT settings_json FROM discussion_karma_settings
+	err := db.QueryRowContext(ctx, `SELECT settings_json FROM discussion_karma_settings
 		WHERE course_year_id = ? AND term_id = ?`, courseYearID, termID).Scan(&raw)
 	if err == sql.ErrNoRows {
 		return settings, nil
@@ -233,7 +232,9 @@ func discussionKarmaSettingsForCourse(db dbtx, courseYearID, termID int) (Discus
 	return settings, nil
 }
 
-// SaveDiscussionKarmaSettings validates and replaces one course's overrides.
+var errDiscussionKarmaCourseNotFound = errors.New("course not found")
+
+// SaveDiscussionKarmaSettings validates and replaces one existing course's overrides.
 func (s *Store) SaveDiscussionKarmaSettings(courseYearID, termID int, settings DiscussionKarmaSettings) error {
 	if err := settings.validate(); err != nil {
 		return err
@@ -242,11 +243,26 @@ func (s *Store) SaveDiscussionKarmaSettings(courseYearID, termID int, settings D
 	if err != nil {
 		return err
 	}
-	_, err = s.db.Exec(`INSERT INTO discussion_karma_settings(course_year_id, term_id, settings_json, updated_at)
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var exists int
+	if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM published_courses WHERE course_year_id = ? AND term_id = ?)`,
+		courseYearID, termID).Scan(&exists); err != nil {
+		return err
+	}
+	if exists == 0 {
+		return errDiscussionKarmaCourseNotFound
+	}
+	if _, err := tx.Exec(`INSERT INTO discussion_karma_settings(course_year_id, term_id, settings_json, updated_at)
 		VALUES (?, ?, ?, ?) ON CONFLICT(course_year_id, term_id) DO UPDATE SET
 		settings_json = excluded.settings_json, updated_at = excluded.updated_at`,
-		courseYearID, termID, raw, discussionNow())
-	return err
+		courseYearID, termID, raw, discussionNow()); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // ResetDiscussionKarmaSettings removes overrides, restoring default rules.

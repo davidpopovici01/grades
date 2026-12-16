@@ -47,6 +47,16 @@ func TestDiscussionVotingRulesAndTeacherDownvotes(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("reverse teacher downvote: %d %s", rec.Code, rec.Body.String())
 	}
+	rec = adminRequest(t, handler, http.MethodGet, fmt.Sprintf("/api/admin/discussions/%d", threadID), nil)
+	detail = decodeDiscussionObject(t, rec, "thread")
+	if detail["downvoteCount"] != float64(1) || detail["downvote"] != false {
+		t.Fatalf("teacher downvote was not reversed independently: %+v", detail)
+	}
+	rec = discussionStudentRequest(t, handler, jane, http.MethodGet, fmt.Sprintf("/api/discussions/%d", threadID), nil)
+	detail = decodeDiscussionObject(t, rec, "thread")
+	if detail["downvoteCount"] != float64(1) || detail["downvote"] != true {
+		t.Fatalf("student downvote changed when teacher vote was reversed: %+v", detail)
+	}
 
 	rec = discussionStudentRequest(t, handler, john, http.MethodPost, fmt.Sprintf("/api/discussion-entries/%d/reactions", answerID), map[string]any{"vote": "helpful"})
 	if rec.Code != http.StatusOK {
@@ -104,11 +114,18 @@ func TestDiscussionVotingRulesAndTeacherDownvotes(t *testing.T) {
 }
 
 func TestDiscussionStatsIncludeAllTimeKarma(t *testing.T) {
-	_, handler, john, _ := newDiscussionTestServer(t)
-	createDiscussionForTest(t, handler, john, map[string]any{"title": "Historical karma"})
-	rec := discussionStudentRequest(t, handler, john, http.MethodGet, "/api/discussion-stats?courseYearId=1&termId=1&from=2030-01-01T00:00:00Z", nil)
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"karma":5`) || !strings.Contains(rec.Body.String(), `"title":"Newcomer"`) {
-		t.Fatalf("student stats lost all-time karma when activity was date-filtered: %d %s", rec.Code, rec.Body.String())
+	server, handler, john, _ := newDiscussionTestServer(t)
+	threadID := createDiscussionForTest(t, handler, john, map[string]any{"title": "Historical karma"})
+	if _, err := server.store.db.Exec(`UPDATE discussion_threads SET created_at = '2000-01-01T00:00:00Z' WHERE id = ?`, threadID); err != nil {
+		t.Fatal(err)
+	}
+	rec := discussionStudentRequest(t, handler, john, http.MethodGet, "/api/discussion-stats?courseYearId=1&termId=1&from=2001-01-01T00:00:00Z", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("student stats request failed: %d %s", rec.Code, rec.Body.String())
+	}
+	stats := decodeDiscussionObject(t, rec, "stats")
+	if stats["questions"] != float64(0) || stats["karma"] != float64(5) || stats["title"] != "Newcomer" {
+		t.Fatalf("filtered activity/all-time karma mismatch: %+v", stats)
 	}
 	rec = adminRequest(t, handler, http.MethodGet, "/api/admin/discussion-stats?courseYearId=1&termId=1&sort=karma&order=desc", nil)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"karma":5`) || !strings.Contains(rec.Body.String(), `"pointsToNextLevel":20`) {

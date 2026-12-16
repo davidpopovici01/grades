@@ -21,8 +21,9 @@ export function Layout({ user, onLogout, courses, selectedCourseKey, onSelectCou
   const navigate = useNavigate();
   const hosts = portalHosts();
   const onMaterialsHost = window.location.hostname.startsWith('materials.');
-  const discussionPage = location.pathname.startsWith('/discussion');
-  const fixedDiscussionPage = discussionPage && location.pathname !== '/discussion/karma';
+  const discussionPath = location.pathname.toLowerCase().replace(/\/+$/, '');
+  const discussionPage = discussionPath.startsWith('/discussion');
+  const fixedDiscussionPage = discussionPage && discussionPath !== '/discussion/karma';
 
   const navClass = (active) =>
     `inline-flex min-h-11 items-center whitespace-nowrap rounded-md px-3 py-1.5 transition sm:min-h-9 ${

@@ -491,7 +491,7 @@ func (s *Server) handleDiscussionReaction(w http.ResponseWriter, r *http.Request
 	if thread == nil {
 		return
 	}
-	if !actor.Teacher && targetAuthor == actor.StudentPK && (kind == "upvote" || kind == "downvote" || kind == "helpful") {
+	if r.Method == http.MethodPost && !actor.Teacher && targetAuthor == actor.StudentPK && (kind == "upvote" || kind == "downvote" || kind == "helpful") {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "cannot vote on your own content"})
 		return
 	}

@@ -42,33 +42,43 @@ export function DiscussionThread({ course, threadId, admin, readOnly, categories
   const backParams = new URLSearchParams(location.search);
   backParams.set('posts', '1');
   const backPath = `${admin ? '/admin/discussion' : '/discussion'}?${backParams.toString()}`;
+  const detailRequest = useRef(0);
 
-  const load = useCallback(() => getDiscussion(course, threadId, admin)
-    .then((data) => {
-      setDetail(data);
-      setError('');
-      if (!readOnly) onRead?.(data.thread.id || threadId, data.thread.lastActivityAt);
-      return data;
-    })
-    .catch((err) => {
-      setError(discussionError(err, 'Could not load this discussion.'));
-      throw err;
-    }), [course, threadId, admin, readOnly, onRead]);
+  const load = useCallback(() => {
+    const request = ++detailRequest.current;
+    return getDiscussion(course, threadId, admin)
+      .then((data) => {
+        if (admin) window.dispatchEvent(new CustomEvent('admin-discussion:opened'));
+        if (request !== detailRequest.current) return data;
+        setDetail(data);
+        setError('');
+        if (!readOnly) onRead?.(data.thread.id || threadId, data.thread.lastActivityAt);
+        return data;
+      })
+      .catch((err) => {
+        if (request === detailRequest.current) setError(discussionError(err, 'Could not load this discussion.'));
+        throw err;
+      });
+  }, [course, threadId, admin, readOnly, onRead]);
 
   useEffect(() => {
+    const request = ++detailRequest.current;
     let active = true;
     getDiscussion(course, threadId, admin)
       .then((data) => {
-        if (!active) {
-          if (admin) window.dispatchEvent(new CustomEvent('admin-discussion:opened'));
-          return;
-        }
+        if (admin) window.dispatchEvent(new CustomEvent('admin-discussion:opened'));
+        if (!active || request !== detailRequest.current) return;
         setDetail(data);
         setError('');
         if (!readOnly) onRead?.(data.thread.id || threadId, data.thread.lastActivityAt);
       })
-      .catch((err) => active && setError(discussionError(err, 'Could not load this discussion.')));
-    return () => { active = false; };
+      .catch((err) => {
+        if (active && request === detailRequest.current) setError(discussionError(err, 'Could not load this discussion.'));
+      });
+    return () => {
+      active = false;
+      if (detailRequest.current === request) detailRequest.current += 1;
+    };
   }, [course, threadId, admin, readOnly, refreshVersion, onRead]);
 
   const run = async (promise, message = 'Discussion updated.') => {
@@ -157,7 +167,7 @@ export function DiscussionThread({ course, threadId, admin, readOnly, categories
           {(thread.editedAt || Number(thread.revisionCount || 0) > 0) && <><span aria-hidden="true">·</span><DiscussionRevisions threadId={thread.id} admin={admin} /></>}
         </div>
 
-        {thread.duplicateTargetId && <div className="mt-4 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800">Marked as a duplicate. <Link to={`${admin ? '/admin' : ''}/discussion/${thread.duplicateTargetId}`} className="font-medium underline">Open the canonical discussion</Link>.</div>}
+        {thread.duplicateTargetId && <div className="mt-4 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800">Marked as a duplicate. <Link to={{ pathname: `${admin ? '/admin' : ''}/discussion/${thread.duplicateTargetId}`, search: location.search }} className="font-medium underline">Open the canonical discussion</Link>.</div>}
         {(admin || thread.mine) && thread.moderationFeedback && <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"><span className="font-semibold">Moderation feedback:</span> {thread.moderationFeedback}</div>}
         <MarkdownContent className="mt-5 min-w-0 break-words [overflow-wrap:anywhere]">{thread.body}</MarkdownContent>
         <DiscussionAttachments attachments={thread.attachments || []} admin={admin} />
@@ -193,11 +203,11 @@ export function DiscussionThread({ course, threadId, admin, readOnly, categories
 
       {(thread.type === 'question' || !thread.type) && <>
         {teacherAnswers.length > 0 && <section aria-labelledby="teacher-answers-heading">
-          <h2 id="teacher-answers-heading" className="mb-3 text-lg font-semibold text-gray-900">{teacherAnswers.length === 1 ? 'Teacher answer' : 'Teacher answers'} ({teacherAnswers.length})</h2>
+          <h2 id="teacher-answers-heading" className="mb-3 text-lg font-semibold text-gray-900">{teacherAnswers.length === 1 ? 'Teacher answer' : 'Teacher answers'} ({Number(thread.teacherAnswerCount ?? teacherAnswers.filter((answer) => !answer.deleted).length)})</h2>
           <div className="space-y-4">{teacherAnswers.map(renderAnswer)}</div>
         </section>}
         <section aria-labelledby="student-answers-heading">
-          <h2 id="student-answers-heading" className="mb-3 text-lg font-semibold text-gray-900">Student answers ({studentAnswers.length})</h2>
+          <h2 id="student-answers-heading" className="mb-3 text-lg font-semibold text-gray-900">Student answers ({Number(thread.studentAnswerCount ?? studentAnswers.filter((answer) => !answer.deleted).length)})</h2>
           <div className="space-y-4">
             {studentAnswers.map(renderAnswer)}
             {studentAnswers.length === 0 && <p className="rounded-xl border border-dashed border-gray-300 bg-white p-6 text-center text-sm text-gray-500">No student answers yet.</p>}

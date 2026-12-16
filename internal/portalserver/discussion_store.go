@@ -330,6 +330,12 @@ func (s *Store) migrateDiscussions() error {
 			return fmt.Errorf("migrate discussions: %w", err)
 		}
 	}
+	if _, err := s.db.Exec(`DELETE FROM discussion_reactions WHERE kind = 'helpful' AND EXISTS (
+		SELECT 1 FROM discussion_entries e WHERE e.id = discussion_reactions.entry_id
+		AND e.thread_id = discussion_reactions.thread_id AND e.student_pk = discussion_reactions.student_pk
+	)`); err != nil {
+		return fmt.Errorf("remove legacy self-helpful reactions: %w", err)
+	}
 	return nil
 }
 

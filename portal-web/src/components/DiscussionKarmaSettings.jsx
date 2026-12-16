@@ -155,6 +155,7 @@ export function DiscussionKarmaSettings({ course, onChanged }) {
       {notice && <p className="mt-3 rounded-lg bg-green-50 p-3 text-sm text-green-700" role="status">{notice}</p>}
       {loading && !settings ? <DiscussionLoading label="Loading karma settings…" /> : settings && (
         <form onSubmit={save} noValidate className="mt-3 space-y-5 rounded-xl bg-gray-50 p-4" aria-busy={saving || resetting}>
+          <fieldset disabled={saving || resetting || loading} className="contents">
           <section>
             <h4 className="text-sm font-semibold text-gray-900">Earned points</h4>
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
@@ -203,6 +204,7 @@ export function DiscussionKarmaSettings({ course, onChanged }) {
             <button type="submit" disabled={saving || resetting || loading} className={discussionPrimaryButtonClass}>{saving ? 'Saving…' : 'Save karma settings'}</button>
             <button type="button" onClick={reset} disabled={saving || resetting || loading} className={`${discussionButtonClass} text-red-700`}>{resetting ? 'Resetting…' : 'Reset defaults'}</button>
           </div>
+          </fieldset>
         </form>
       )}
     </section>

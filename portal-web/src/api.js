@@ -863,6 +863,7 @@ export function normalizeDiscussionKarma(data) {
     levels: [...(data?.levels || data?.settings?.levels || [])],
     leaderboard: listFrom(data, 'leaderboard', 'students', 'items').map(normalizeDiscussionKarmaStudent),
     self: data?.self ? normalizeDiscussionKarmaStudent(data.self) : null,
+    publicSelf: data?.publicSelf ? normalizeDiscussionKarmaStudent(data.publicSelf) : null,
   };
 }
 

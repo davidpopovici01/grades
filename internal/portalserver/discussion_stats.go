@@ -10,32 +10,33 @@ import (
 )
 
 type discussionStatsStudent struct {
-	StudentID         int    `json:"studentId"`
-	Username          string `json:"username"`
-	Name              string `json:"name"`
-	Questions         int    `json:"questions"`
-	Statements        int    `json:"statements"`
-	Answers           int    `json:"answers"`
-	Comments          int    `json:"comments"`
-	AcceptedAnswers   int    `json:"acceptedAnswers"`
-	Endorsements      int    `json:"endorsements"`
-	HelpfulVotes      int    `json:"helpfulVotes"`
-	HelpfulReceived   int    `json:"helpfulReceived"`
-	MeTooVotes        int    `json:"meTooVotes"`
-	PollVotes         int    `json:"pollVotes"`
-	PollParticipation int    `json:"pollParticipation"`
-	Reads             int    `json:"reads"`
-	Contributions     int    `json:"contributions"`
-	Karma             int    `json:"karma"`
-	Earned            int    `json:"earned"`
-	Lost              int    `json:"lost"`
-	Net               int    `json:"net"`
-	Level             int    `json:"level"`
-	Title             string `json:"title"`
-	Rank              int    `json:"rank"`
-	PointsToNextLevel int    `json:"pointsToNextLevel"`
-	DownvotesReceived int    `json:"downvotesReceived"`
-	LastActivityAt    string `json:"lastActivityAt,omitempty"`
+	StudentID           int    `json:"studentId"`
+	Username            string `json:"username"`
+	Name                string `json:"name"`
+	Questions           int    `json:"questions"`
+	Statements          int    `json:"statements"`
+	Answers             int    `json:"answers"`
+	Comments            int    `json:"comments"`
+	AcceptedAnswers     int    `json:"acceptedAnswers"`
+	Endorsements        int    `json:"endorsements"`
+	HelpfulVotes        int    `json:"helpfulVotes"`
+	QuestionUpvotesCast int    `json:"questionUpvotesCast"`
+	HelpfulReceived     int    `json:"helpfulReceived"`
+	MeTooVotes          int    `json:"meTooVotes"`
+	PollVotes           int    `json:"pollVotes"`
+	PollParticipation   int    `json:"pollParticipation"`
+	Reads               int    `json:"reads"`
+	Contributions       int    `json:"contributions"`
+	Karma               int    `json:"karma"`
+	Earned              int    `json:"earned"`
+	Lost                int    `json:"lost"`
+	Net                 int    `json:"net"`
+	Level               int    `json:"level"`
+	Title               string `json:"title"`
+	Rank                int    `json:"rank"`
+	PointsToNextLevel   int    `json:"pointsToNextLevel"`
+	DownvotesReceived   int    `json:"downvotesReceived"`
+	LastActivityAt      string `json:"lastActivityAt,omitempty"`
 }
 
 type discussionStatsReport struct {
@@ -176,6 +177,8 @@ func (s *Server) discussionStats(w http.ResponseWriter, r *http.Request, actor *
 			student.Endorsements += amount
 		case "helpfulVotes":
 			student.HelpfulVotes += amount
+		case "questionUpvotesCast":
+			student.QuestionUpvotesCast += amount
 		case "helpfulReceived":
 			student.HelpfulReceived += amount
 		case "meTooVotes":
@@ -228,13 +231,14 @@ func (s *Server) discussionStats(w http.ResponseWriter, r *http.Request, actor *
 	}
 	rows.Close()
 	for field, query := range map[string]string{
-		"acceptedAnswers":   `SELECT e.student_pk, COUNT(*), MAX(e.created_at) FROM discussion_entries e JOIN discussion_threads t ON t.accepted_entry_id = e.id WHERE ` + scope + ` GROUP BY e.student_pk`,
-		"helpfulReceived":   `SELECT e.student_pk, COUNT(*), MAX(r.created_at) FROM discussion_reactions r JOIN discussion_entries e ON e.id = r.entry_id JOIN discussion_threads t ON t.id = r.thread_id WHERE ` + scope + ` AND r.kind = 'helpful' GROUP BY e.student_pk`,
-		"helpfulVotes":      `SELECT r.student_pk, COUNT(*), MAX(r.created_at) FROM discussion_reactions r JOIN discussion_threads t ON t.id = r.thread_id WHERE ` + scope + ` AND r.kind = 'helpful' GROUP BY r.student_pk`,
-		"meTooVotes":        `SELECT r.student_pk, COUNT(*), MAX(r.created_at) FROM discussion_reactions r JOIN discussion_threads t ON t.id = r.thread_id WHERE ` + scope + ` AND r.kind = 'me_too' GROUP BY r.student_pk`,
-		"pollVotes":         `SELECT v.student_pk, COUNT(*), MAX(v.created_at) FROM discussion_poll_votes v JOIN discussion_threads t ON t.id = v.thread_id WHERE ` + scope + ` GROUP BY v.student_pk`,
-		"pollParticipation": `SELECT v.student_pk, COUNT(DISTINCT v.thread_id), MAX(v.created_at) FROM discussion_poll_votes v JOIN discussion_threads t ON t.id = v.thread_id WHERE ` + scope + ` GROUP BY v.student_pk`,
-		"reads":             `SELECT r.student_pk, COUNT(*), MAX(r.last_read_at) FROM discussion_reads r JOIN discussion_threads t ON t.id = r.thread_id WHERE ` + scope + ` GROUP BY r.student_pk`,
+		"acceptedAnswers":     `SELECT e.student_pk, COUNT(*), MAX(e.created_at) FROM discussion_entries e JOIN discussion_threads t ON t.accepted_entry_id = e.id WHERE ` + scope + ` GROUP BY e.student_pk`,
+		"helpfulReceived":     `SELECT e.student_pk, COUNT(*), MAX(r.created_at) FROM discussion_reactions r JOIN discussion_entries e ON e.id = r.entry_id JOIN discussion_threads t ON t.id = r.thread_id WHERE ` + scope + ` AND r.kind = 'helpful' GROUP BY e.student_pk`,
+		"helpfulVotes":        `SELECT r.student_pk, COUNT(*), MAX(r.created_at) FROM discussion_reactions r JOIN discussion_threads t ON t.id = r.thread_id WHERE ` + scope + ` AND r.kind = 'helpful' GROUP BY r.student_pk`,
+		"questionUpvotesCast": `SELECT r.student_pk, COUNT(*), MAX(r.created_at) FROM discussion_reactions r JOIN discussion_threads t ON t.id = r.thread_id WHERE ` + scope + ` AND r.kind = 'upvote' AND r.entry_id = 0 GROUP BY r.student_pk`,
+		"meTooVotes":          `SELECT r.student_pk, COUNT(*), MAX(r.created_at) FROM discussion_reactions r JOIN discussion_threads t ON t.id = r.thread_id WHERE ` + scope + ` AND r.kind = 'me_too' GROUP BY r.student_pk`,
+		"pollVotes":           `SELECT v.student_pk, COUNT(*), MAX(v.created_at) FROM discussion_poll_votes v JOIN discussion_threads t ON t.id = v.thread_id WHERE ` + scope + ` GROUP BY v.student_pk`,
+		"pollParticipation":   `SELECT v.student_pk, COUNT(DISTINCT v.thread_id), MAX(v.created_at) FROM discussion_poll_votes v JOIN discussion_threads t ON t.id = v.thread_id WHERE ` + scope + ` GROUP BY v.student_pk`,
+		"reads":               `SELECT r.student_pk, COUNT(*), MAX(r.last_read_at) FROM discussion_reads r JOIN discussion_threads t ON t.id = r.thread_id WHERE ` + scope + ` GROUP BY r.student_pk`,
 	} {
 		rows, err = s.store.db.Query(query, args...)
 		if err != nil {
@@ -253,7 +257,7 @@ func (s *Server) discussionStats(w http.ResponseWriter, r *http.Request, actor *
 	}
 	studentList := []discussionStatsStudent{}
 	nonparticipants := []discussionStatsStudent{}
-	karmaResult, err := s.store.CalculateDiscussionKarma(courseYearID, termID)
+	karmaResult, err := s.store.CalculateDiscussionKarmaContext(r.Context(), courseYearID, termID)
 	if err != nil {
 		return nil, "", nil, err
 	}
@@ -270,7 +274,7 @@ func (s *Server) discussionStats(w http.ResponseWriter, r *http.Request, actor *
 	active := 0
 	for _, student := range students {
 		student.Contributions = student.Questions + student.Statements + student.Answers + student.Comments
-		if student.Contributions+student.HelpfulVotes+student.MeTooVotes+student.PollVotes > 0 {
+		if student.Contributions+student.HelpfulVotes+student.QuestionUpvotesCast+student.MeTooVotes+student.PollVotes > 0 {
 			active++
 		} else {
 			nonparticipants = append(nonparticipants, *student)
@@ -377,7 +381,8 @@ func (s *Server) handleDiscussionStats(w http.ResponseWriter, r *http.Request) {
 				writeJSON(w, http.StatusOK, map[string]any{"stats": map[string]any{
 					"questions": student.Questions, "statements": student.Statements, "answers": student.Answers,
 					"comments": student.Comments, "acceptedAnswers": student.AcceptedAnswers, "endorsements": student.Endorsements,
-					"helpfulVotes": student.HelpfulVotes, "helpfulReceived": student.HelpfulReceived, "meTooVotes": student.MeTooVotes,
+					"helpfulVotes": student.HelpfulVotes, "questionUpvotesCast": student.QuestionUpvotesCast,
+					"helpfulReceived": student.HelpfulReceived, "meTooVotes": student.MeTooVotes,
 					"pollVotes": student.PollVotes, "pollParticipation": student.PollParticipation, "reads": student.Reads,
 					"contributions": student.Contributions, "karma": student.Karma, "earned": student.Earned,
 					"lost": student.Lost, "net": student.Net, "level": student.Level, "title": student.Title,

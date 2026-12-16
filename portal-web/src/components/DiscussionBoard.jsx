@@ -40,6 +40,7 @@ export function DiscussionBoard({ course, admin = false, readOnly = false, accou
   const basePath = admin ? '/admin/discussion' : '/discussion';
   const courseIdentity = `${course.courseYearId}-${course.termId}`;
   const previousCourse = useRef(courseIdentity);
+  const previousFilters = useRef(filters);
   const feedRequest = useRef(0);
   const categoryRequest = useRef(0);
   const announcementRequest = useRef(0);
@@ -55,6 +56,13 @@ export function DiscussionBoard({ course, admin = false, readOnly = false, accou
       setNotice('');
     }
   }, [courseIdentity]);
+  useEffect(() => {
+    if (previousFilters.current !== filters) {
+      previousFilters.current = filters;
+      setCursor('');
+      setCursorHistory([]);
+    }
+  }, [filters]);
   const changeFilters = (next) => {
     const params = new URLSearchParams(searchParams);
     for (const [key, parameter] of Object.entries(FILTER_PARAMS)) {
@@ -100,7 +108,12 @@ export function DiscussionBoard({ course, admin = false, readOnly = false, accou
     const request = ++feedRequest.current;
     setLoading(true);
     setError('');
-    return getDiscussions(course, { ...filters, cursor, limit: 25 }, admin)
+    if ((filters.from && Number.isNaN(Date.parse(filters.from))) || (filters.to && Number.isNaN(Date.parse(filters.to)))) {
+      setError('Use valid dates in the date filter.');
+      setLoading(false);
+      return Promise.resolve();
+    }
+    return Promise.resolve().then(() => getDiscussions(course, { ...filters, cursor, limit: 25 }, admin))
       .then((data) => {
         if (request !== feedRequest.current) return;
         const threads = data.threads.map((thread) => {
@@ -158,7 +171,7 @@ export function DiscussionBoard({ course, admin = false, readOnly = false, accou
     }
     setComposer(null);
     refresh();
-    if (id) navigate(`${basePath}/${id}`);
+    if (id) navigate({ pathname: `${basePath}/${id}`, search: searchParams.toString() });
     return saved;
   };
 
