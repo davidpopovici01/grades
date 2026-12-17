@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { getMe, login as apiLogin, logout as apiLogout } from '../api';
+import { resetDownloads } from '../downloads';
 
 export function useAuth() {
   const [user, setUser] = useState(null);
@@ -28,6 +29,7 @@ export function useAuth() {
     Promise.resolve().then(checkAuth);
 
     const handleUnauthorized = () => {
+      resetDownloads();
       setUser(null);
       setLoading(false);
     };
@@ -40,6 +42,7 @@ export function useAuth() {
     setError(null);
     try {
       const result = await apiLogin(username, password);
+      resetDownloads();
       setUser(result);
       return result;
     } catch (err) {
@@ -49,6 +52,7 @@ export function useAuth() {
   };
 
   const logout = async () => {
+    resetDownloads();
     try {
       await apiLogout();
     } finally {

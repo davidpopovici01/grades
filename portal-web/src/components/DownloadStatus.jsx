@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { DOWNLOAD_EVENT, cancelDownload } from '../downloads';
+import { DOWNLOAD_EVENT, DOWNLOAD_RESET_EVENT, cancelDownload } from '../downloads';
 import { formatSize } from '../format';
 
 function DownloadItem({ download, onDismiss }) {
@@ -14,8 +14,8 @@ function DownloadItem({ download, onDismiss }) {
     message = hasTotal
       ? `${percent}% · ${formatSize(download.received)} of ${formatSize(download.total)}`
       : `${formatSize(download.received)} downloaded`;
-  } else if (download.state === 'completed') {
-    message = 'Download complete';
+  } else if (download.state === 'completed' || download.state === 'handed-off') {
+    message = 'Download started — check your browser’s downloads';
   } else if (download.state === 'cancelled') {
     message = 'Download cancelled';
   } else if (download.state === 'failed') {
@@ -76,16 +76,23 @@ export function DownloadStatus() {
           ? current.map((item) => item.id === next.id ? next : item)
           : [...current, next];
       });
-      if (next.state === 'completed' || next.state === 'cancelled') {
+      if (next.state === 'completed' || next.state === 'cancelled' || next.state === 'handed-off') {
         timers.set(next.id, setTimeout(() => {
           dismiss(next.id);
           timers.delete(next.id);
-        }, next.state === 'completed' ? 4000 : 2000));
+        }, next.state === 'cancelled' ? 2000 : 6000));
       }
     };
+    const onReset = () => {
+      for (const timer of timers.values()) clearTimeout(timer);
+      timers.clear();
+      setDownloads([]);
+    };
     window.addEventListener(DOWNLOAD_EVENT, onUpdate);
+    window.addEventListener(DOWNLOAD_RESET_EVENT, onReset);
     return () => {
       window.removeEventListener(DOWNLOAD_EVENT, onUpdate);
+      window.removeEventListener(DOWNLOAD_RESET_EVENT, onReset);
       for (const timer of timers.values()) clearTimeout(timer);
       timers.clear();
     };
@@ -100,7 +107,7 @@ export function DownloadStatus() {
 
   if (downloads.length === 0) return null;
   return (
-    <aside className="fixed inset-x-3 bottom-3 z-50 mx-auto max-w-md overflow-hidden rounded-lg border border-gray-200 bg-white shadow-lg sm:left-auto sm:right-5 sm:bottom-5 sm:mx-0 sm:w-96" aria-label="Downloads">
+    <aside className="fixed inset-x-3 bottom-3 z-50 mx-auto max-h-[calc(100dvh-1.5rem)] max-w-md overflow-y-auto rounded-lg border border-gray-200 bg-white shadow-lg sm:left-auto sm:right-5 sm:bottom-5 sm:mx-0 sm:max-h-[calc(100dvh-2.5rem)] sm:w-96" aria-label="Downloads">
       {downloads.map((download) => <DownloadItem key={download.id} download={download} onDismiss={dismiss} />)}
     </aside>
   );

@@ -1,7 +1,10 @@
 export const DOWNLOAD_EVENT = 'portal:download';
+export const DOWNLOAD_RESET_EVENT = 'portal:download-reset';
 
 const controllers = new Map();
+const MAX_BUFFERED_DOWNLOADS = 4;
 let nextId = 0;
+let session = 0;
 
 function update(detail) {
   window.dispatchEvent(new CustomEvent(DOWNLOAD_EVENT, { detail }));
@@ -16,7 +19,9 @@ function responseFilename(disposition) {
       // Fall through to the regular filename parameter.
     }
   }
-  return disposition.match(/filename="?([^";]+)"?/i)?.[1] || null;
+  const quoted = disposition.match(/(?:^|;)\s*filename\s*=\s*"((?:\\.|[^"\\])*)"/i);
+  if (quoted) return quoted[1].replace(/\\(.)/g, '$1');
+  return disposition.match(/(?:^|;)\s*filename\s*=\s*([^;]+)/i)?.[1].trim() || null;
 }
 
 function contentLength(response) {
@@ -51,12 +56,43 @@ export function cancelDownload(id) {
   controllers.get(id)?.abort();
 }
 
-export async function downloadFile(url, { filename = 'download', headers = {}, admin = false } = {}) {
+export function resetDownloads() {
+  session += 1;
+  for (const controller of controllers.values()) controller.abort();
+  controllers.clear();
+  window.dispatchEvent(new CustomEvent(DOWNLOAD_RESET_EVENT));
+}
+
+function downloadNative(url, filename) {
   const id = ++nextId;
+  update({ id, filename, state: 'handed-off', received: 0, total: null });
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  return { id, cancelled: false };
+}
+
+export async function downloadFile(url, { filename = 'download', headers = {}, admin = false, native = false } = {}) {
+  if (native) return downloadNative(url, filename);
+
+  const id = ++nextId;
+  let current = { id, filename, state: 'pending', received: 0, total: null };
+  if (controllers.size >= MAX_BUFFERED_DOWNLOADS) {
+    const error = new Error('Too many active downloads. Wait for one to finish and try again.');
+    update({ ...current, state: 'failed', error: error.message });
+    throw error;
+  }
+
+  const downloadSession = session;
   const controller = new AbortController();
   controllers.set(id, controller);
-  let current = { id, filename, state: 'pending', received: 0, total: null };
-  update(current);
+  const publish = () => {
+    if (downloadSession === session) update(current);
+  };
+  publish();
 
   try {
     const response = await fetch(url, {
@@ -64,8 +100,9 @@ export async function downloadFile(url, { filename = 'download', headers = {}, a
       headers,
       signal: controller.signal,
     });
-    if (response.status === 401 && !admin) {
-      window.dispatchEvent(new CustomEvent('auth:unauthorized'));
+    if (response.status === 401 && downloadSession === session) {
+      if (admin) resetDownloads();
+      else window.dispatchEvent(new CustomEvent('auth:unauthorized'));
     }
     if (!response.ok) {
       const data = await response.json().catch(() => null);
@@ -81,11 +118,14 @@ export async function downloadFile(url, { filename = 'download', headers = {}, a
       state: 'downloading',
       total: contentLength(response),
     };
-    update(current);
+    publish();
     const blob = await readResponse(response, (received, total) => {
       current = { ...current, received, total };
-      update(current);
+      publish();
     });
+    if (downloadSession !== session || controller.signal.aborted) {
+      return { id, cancelled: true };
+    }
 
     const objectURL = URL.createObjectURL(blob);
     const anchor = document.createElement('a');
@@ -97,14 +137,14 @@ export async function downloadFile(url, { filename = 'download', headers = {}, a
     setTimeout(() => URL.revokeObjectURL(objectURL), 1000);
 
     current = { ...current, state: 'completed', received: blob.size, total: blob.size };
-    update(current);
+    publish();
     return { id, cancelled: false };
   } catch (error) {
-    if (controller.signal.aborted) {
-      update({ ...current, state: 'cancelled' });
-      return { id, cancelled: true };
-    }
-    update({ ...current, state: 'failed', error: error.message });
+    current = controller.signal.aborted
+      ? { ...current, state: 'cancelled' }
+      : { ...current, state: 'failed', error: error.message };
+    publish();
+    if (controller.signal.aborted) return { id, cancelled: true };
     throw error;
   } finally {
     controllers.delete(id);

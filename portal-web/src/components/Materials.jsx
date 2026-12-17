@@ -8,7 +8,7 @@ function FileRow({ course, categoryId, file }) {
   const [downloadError, setDownloadError] = useState(null);
   const download = () => {
     setDownloadError(null);
-    downloadMaterial(course.courseYearId, course.termId, categoryId, file.name)
+    downloadMaterial(course.courseYearId, course.termId, categoryId, file.name, file.size)
       .catch((err) => setDownloadError(err.message));
   };
 
@@ -40,7 +40,7 @@ function FileGroup({ course, categoryId, title, files }) {
       )}
       <div className="divide-y divide-gray-100">
         {files.map((file) => (
-          <FileRow key={file.name} course={course} categoryId={categoryId} file={file} />
+          <FileRow key={`${course.courseYearId}:${course.termId}:${categoryId}:${file.name}`} course={course} categoryId={categoryId} file={file} />
         ))}
       </div>
     </div>

@@ -1,4 +1,4 @@
-import { downloadFile } from './downloads';
+import { downloadFile, resetDownloads } from './downloads';
 
 const API_BASE = '/api';
 
@@ -12,8 +12,9 @@ async function apiFetch(path, options = {}) {
     ...options,
   });
 
-  if (res.status === 401 && !path.startsWith('/admin/')) {
-    window.dispatchEvent(new CustomEvent('auth:unauthorized'));
+  if (res.status === 401) {
+    if (path.startsWith('/admin/')) resetDownloads();
+    else window.dispatchEvent(new CustomEvent('auth:unauthorized'));
   }
 
   const data = await res.json().catch(() => null);
@@ -87,8 +88,13 @@ export const getMaterials = () =>
 export const materialDownloadURL = (courseYearId, termId, categoryId, name) =>
   `${API_BASE}/materials/download/${courseYearId}/${termId}/${categoryId ? `${encodeURIComponent(categoryId)}/` : ''}${encodeURIComponent(name)}`;
 
-export const downloadMaterial = (courseYearId, termId, categoryId, name) =>
-  downloadFile(materialDownloadURL(courseYearId, termId, categoryId, name), { filename: name });
+const NATIVE_DOWNLOAD_MIN_BYTES = 16 * 1024 * 1024;
+
+export const downloadMaterial = (courseYearId, termId, categoryId, name, size = 0) =>
+  downloadFile(materialDownloadURL(courseYearId, termId, categoryId, name), {
+    filename: name,
+    native: size >= NATIVE_DOWNLOAD_MIN_BYTES,
+  });
 
 const materialsQuery = (courseYearId, termId, extra = '') =>
   `courseYearId=${courseYearId}&termId=${termId}${extra}`;
@@ -297,8 +303,11 @@ export const adminDeleteSubAssignment = (id) =>
 export const assignmentResourceDownloadURL = (assignmentId, name) =>
   `${API_BASE}/submissions/${assignmentId}/resources/${encodeURIComponent(name)}`;
 
-export const downloadAssignmentResource = (assignmentId, name) =>
-  downloadFile(assignmentResourceDownloadURL(assignmentId, name), { filename: name });
+export const downloadAssignmentResource = (assignmentId, name, size = 0) =>
+  downloadFile(assignmentResourceDownloadURL(assignmentId, name), {
+    filename: name,
+    native: size >= NATIVE_DOWNLOAD_MIN_BYTES,
+  });
 
 export const adminUploadAssignmentResources = (assignmentId, files) => {
   const token = sessionStorage.getItem('adminToken') || '';

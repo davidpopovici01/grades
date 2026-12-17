@@ -207,9 +207,9 @@ function AssignmentCard({ assignment }) {
     downloadSubmissionFile(submissionId, name).catch((err) => setError(err.message));
   };
 
-  const onResourceDownload = (name) => {
+  const onResourceDownload = (file) => {
     setError(null);
-    downloadAssignmentResource(summary.id, name).catch((err) => setError(err.message));
+    downloadAssignmentResource(summary.id, file.name, file.size).catch((err) => setError(err.message));
   };
 
   const toggleFileView = (submissionId, name) => {
@@ -447,7 +447,7 @@ function AssignmentCard({ assignment }) {
               <button
                 type="button"
                 key={file.name}
-                onClick={() => onResourceDownload(file.name)}
+                onClick={() => onResourceDownload(file)}
                 className="flex w-full flex-col gap-1 px-3 py-2 text-left transition hover:bg-gray-50 sm:flex-row sm:items-center sm:justify-between sm:gap-3"
               >
                 <span className="min-w-0 break-all text-sm font-medium text-blue-700">{file.name}</span>
