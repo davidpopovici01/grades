@@ -47,6 +47,7 @@ func deleteDiscussionCourse(tx *sql.Tx, courseYearID, termID int) error {
 		`DELETE FROM discussion_threads WHERE course_year_id = ? AND term_id = ?`,
 		`DELETE FROM discussion_categories WHERE course_year_id = ? AND term_id = ?`,
 		`DELETE FROM discussion_restrictions WHERE course_year_id = ? AND term_id = ?`,
+		`DELETE FROM discussion_karma_settings WHERE course_year_id = ? AND term_id = ?`,
 	}
 	for _, statement := range statements {
 		if _, err := tx.Exec(statement, courseYearID, termID); err != nil {

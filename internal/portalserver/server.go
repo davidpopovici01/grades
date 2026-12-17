@@ -264,7 +264,9 @@ func (s *Server) Handler() http.Handler {
 		mux.HandleFunc(prefix+"/discussion-attachments", wrap(s.handleDiscussionAttachmentUpload))
 		mux.HandleFunc(prefix+"/discussion-attachments/{id}", wrap(s.handleDiscussionAttachmentByID))
 		mux.HandleFunc(prefix+"/discussion-stats", wrap(s.handleDiscussionStats))
+		mux.HandleFunc(prefix+"/discussion-karma", wrap(s.handleDiscussionKarma))
 		if admin {
+			mux.HandleFunc(prefix+"/discussion-karma/settings", wrap(s.handleDiscussionKarmaSettings))
 			mux.HandleFunc(prefix+"/discussions/categories/{id}", wrap(s.handleDiscussionCategoryByID))
 			mux.HandleFunc(prefix+"/discussion-categories/{id}", wrap(s.handleDiscussionCategoryByID))
 			mux.HandleFunc(prefix+"/discussion-entries/{id}/endorse", wrap(s.handleDiscussionEndorse))

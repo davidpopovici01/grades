@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { createDiscussion, getDiscussionCategories, getDiscussions, updateDiscussion, uploadDiscussionAttachments } from '../api';
 import { discussionError } from '../discussionFormat';
@@ -11,6 +11,7 @@ import { DiscussionThread } from './DiscussionThread';
 import { DiscussionCourseSettings } from './DiscussionCourseSettings';
 
 const INITIAL_FILTERS = { search: '', filter: 'all', type: '', categoryId: '', sort: 'activity', from: '', to: '' };
+const FILTER_PARAMS = { search: 'q', filter: 'filter', type: 'type', categoryId: 'categoryId', sort: 'sort', from: 'from', to: 'to' };
 const activityTime = (value) => {
   const time = Date.parse(value);
   return Number.isNaN(time) ? 0 : time;
@@ -18,9 +19,12 @@ const activityTime = (value) => {
 
 export function DiscussionBoard({ course, admin = false, readOnly = false, accountId = 'account' }) {
   const { threadId } = useParams();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
-  const [filters, setFilters] = useState(INITIAL_FILTERS);
+  const filters = useMemo(() => Object.fromEntries(Object.entries(FILTER_PARAMS).map(([key, parameter]) => [
+    key,
+    searchParams.get(parameter) || INITIAL_FILTERS[key],
+  ])), [searchParams]);
   const [feed, setFeed] = useState({ threads: [], nextCursor: '', total: 0 });
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -36,6 +40,7 @@ export function DiscussionBoard({ course, admin = false, readOnly = false, accou
   const basePath = admin ? '/admin/discussion' : '/discussion';
   const courseIdentity = `${course.courseYearId}-${course.termId}`;
   const previousCourse = useRef(courseIdentity);
+  const previousFilters = useRef(filters);
   const feedRequest = useRef(0);
   const categoryRequest = useRef(0);
   const announcementRequest = useRef(0);
@@ -51,8 +56,20 @@ export function DiscussionBoard({ course, admin = false, readOnly = false, accou
       setNotice('');
     }
   }, [courseIdentity]);
+  useEffect(() => {
+    if (previousFilters.current !== filters) {
+      previousFilters.current = filters;
+      setCursor('');
+      setCursorHistory([]);
+    }
+  }, [filters]);
   const changeFilters = (next) => {
-    setFilters(next);
+    const params = new URLSearchParams(searchParams);
+    for (const [key, parameter] of Object.entries(FILTER_PARAMS)) {
+      if (next[key] && next[key] !== INITIAL_FILTERS[key]) params.set(parameter, next[key]);
+      else params.delete(parameter);
+    }
+    setSearchParams(params, { replace: true });
     setCursor('');
     setCursorHistory([]);
   };
@@ -91,7 +108,12 @@ export function DiscussionBoard({ course, admin = false, readOnly = false, accou
     const request = ++feedRequest.current;
     setLoading(true);
     setError('');
-    return getDiscussions(course, { ...filters, cursor, limit: 25 }, admin)
+    if ((filters.from && Number.isNaN(Date.parse(filters.from))) || (filters.to && Number.isNaN(Date.parse(filters.to)))) {
+      setError('Use valid dates in the date filter.');
+      setLoading(false);
+      return Promise.resolve();
+    }
+    return Promise.resolve().then(() => getDiscussions(course, { ...filters, cursor, limit: 25 }, admin))
       .then((data) => {
         if (request !== feedRequest.current) return;
         const threads = data.threads.map((thread) => {
@@ -149,7 +171,7 @@ export function DiscussionBoard({ course, admin = false, readOnly = false, accou
     }
     setComposer(null);
     refresh();
-    if (id) navigate(`${basePath}/${id}`);
+    if (id) navigate({ pathname: `${basePath}/${id}`, search: searchParams.toString() });
     return saved;
   };
 
@@ -184,6 +206,7 @@ export function DiscussionBoard({ course, admin = false, readOnly = false, accou
       <header className="flex shrink-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <h1 className="text-xl font-bold tracking-tight text-gray-900 sm:text-2xl">Class Q&amp;A</h1>
         <div className="flex flex-wrap gap-2">
+          <Link to={`${basePath}/karma`} className={discussionButtonClass}>Leaderboard</Link>
           {admin ? (
             <>
               <Link to="/admin/discussion/stats" className={discussionButtonClass}>Statistics</Link>

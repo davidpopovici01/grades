@@ -330,6 +330,12 @@ func (s *Store) migrateDiscussions() error {
 			return fmt.Errorf("migrate discussions: %w", err)
 		}
 	}
+	if _, err := s.db.Exec(`DELETE FROM discussion_reactions WHERE kind = 'helpful' AND EXISTS (
+		SELECT 1 FROM discussion_entries e WHERE e.id = discussion_reactions.entry_id
+		AND e.thread_id = discussion_reactions.thread_id AND e.student_pk = discussion_reactions.student_pk
+	)`); err != nil {
+		return fmt.Errorf("remove legacy self-helpful reactions: %w", err)
+	}
 	return nil
 }
 
@@ -911,10 +917,14 @@ func (s *Store) discussionAlias(threadID int64, studentPK int) (string, error) {
 func (s *Store) discussionCounts(threadID int64, studentPK int) (map[string]any, error) {
 	out := map[string]any{}
 	for name, query := range map[string]string{
-		"answerCount":  `SELECT COUNT(*) FROM discussion_entries WHERE thread_id = ? AND kind = 'answer' AND deleted_at IS NULL`,
-		"commentCount": `SELECT COUNT(*) FROM discussion_entries WHERE thread_id = ? AND kind = 'comment' AND deleted_at IS NULL`,
-		"helpfulCount": `SELECT COUNT(*) FROM discussion_reactions WHERE thread_id = ? AND kind = 'helpful'`,
-		"meTooCount":   `SELECT COUNT(*) FROM discussion_reactions WHERE thread_id = ? AND kind = 'me_too'`,
+		"answerCount":        `SELECT COUNT(*) FROM discussion_entries WHERE thread_id = ? AND kind = 'answer' AND deleted_at IS NULL`,
+		"studentAnswerCount": `SELECT COUNT(*) FROM discussion_entries WHERE thread_id = ? AND kind = 'answer' AND teacher = 0 AND deleted_at IS NULL`,
+		"teacherAnswerCount": `SELECT COUNT(*) FROM discussion_entries WHERE thread_id = ? AND kind = 'answer' AND teacher = 1 AND deleted_at IS NULL`,
+		"commentCount":       `SELECT COUNT(*) FROM discussion_entries WHERE thread_id = ? AND kind = 'comment' AND deleted_at IS NULL`,
+		"helpfulCount":       `SELECT COUNT(*) FROM discussion_reactions WHERE thread_id = ? AND kind = 'helpful'`,
+		"meTooCount":         `SELECT COUNT(*) FROM discussion_reactions WHERE thread_id = ? AND kind = 'me_too'`,
+		"upvoteCount":        `SELECT COUNT(*) FROM discussion_reactions WHERE thread_id = ? AND entry_id = 0 AND kind = 'upvote'`,
+		"downvoteCount":      `SELECT COUNT(*) FROM discussion_reactions WHERE thread_id = ? AND entry_id = 0 AND kind = 'downvote'`,
 	} {
 		var count int
 		if err := s.db.QueryRow(query, threadID).Scan(&count); err != nil {
@@ -940,11 +950,13 @@ func (s *Store) discussionCounts(threadID int64, studentPK int) (map[string]any,
 		return nil, err
 	}
 	out["unread"] = read == 0
-	var reacted int
-	if err := s.db.QueryRow(`SELECT COUNT(*) FROM discussion_reactions WHERE thread_id = ? AND student_pk = ? AND kind = 'me_too'`, threadID, studentPK).Scan(&reacted); err != nil {
-		return nil, err
+	for name, kind := range map[string]string{"meToo": "me_too", "upvote": "upvote", "downvote": "downvote"} {
+		var reacted int
+		if err := s.db.QueryRow(`SELECT COUNT(*) FROM discussion_reactions WHERE thread_id = ? AND entry_id = 0 AND student_pk = ? AND kind = ?`, threadID, studentPK, kind).Scan(&reacted); err != nil {
+			return nil, err
+		}
+		out[name] = reacted > 0
 	}
-	out["meToo"] = reacted > 0
 	emojiReactions := map[string]any{}
 	rows, err := s.db.Query(`SELECT kind, COUNT(*), SUM(CASE WHEN student_pk = ? THEN 1 ELSE 0 END)
 		FROM discussion_reactions WHERE thread_id = ? AND entry_id = 0 AND kind LIKE 'emoji:%'

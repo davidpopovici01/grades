@@ -22,6 +22,7 @@ import { Submissions } from './components/Submissions';
 import { UpcomingAssignments } from './components/UpcomingAssignments';
 
 const Discussion = lazy(() => import('./components/Discussion').then((module) => ({ default: module.Discussion })));
+const DiscussionKarma = lazy(() => import('./components/DiscussionKarma').then((module) => ({ default: module.DiscussionKarma })));
 const AdminDiscussion = lazy(() => import('./components/AdminDiscussion').then((module) => ({ default: module.AdminDiscussion })));
 const discussionFallback = <div className="py-16 text-center text-sm text-gray-500" role="status">Loading Class Q&amp;A…</div>;
 
@@ -96,9 +97,9 @@ function App() {
         <Route path="/admin/submissions/:id/scan" element={<AdminSubmissionScan />} />
         <Route path="/admin/submissions/:id/plag-diff/:a/:b" element={<AdminPlagPairDiff />} />
         <Route path="/admin/activity" element={<AdminActivity />} />
-        <Route path="/admin/discussion" element={<Suspense fallback={discussionFallback}><AdminDiscussion /></Suspense>} />
         <Route path="/admin/discussion/stats" element={<Suspense fallback={discussionFallback}><AdminDiscussion stats /></Suspense>} />
-        <Route path="/admin/discussion/:threadId" element={<Suspense fallback={discussionFallback}><AdminDiscussion /></Suspense>} />
+        <Route path="/admin/discussion/karma" element={<Suspense fallback={discussionFallback}><AdminDiscussion karma /></Suspense>} />
+        <Route path="/admin/discussion/:threadId?" element={<Suspense fallback={discussionFallback}><AdminDiscussion /></Suspense>} />
 
         {/* Student routes */}
         <Route
@@ -146,8 +147,8 @@ function App() {
                   />
                   <Route path="/materials" element={<Materials selectedCourseKey={selectedCourseKey} />} />
                   <Route path="/submissions" element={<Submissions selectedCourseKey={selectedCourseKey} />} />
-                  <Route path="/discussion" element={<Suspense fallback={discussionFallback}><Discussion course={courses[selectedCourseIdx]} user={user} coursesLoaded={gradesLoaded} coursesError={gradesError} onRetry={() => setGradesReload((value) => value + 1)} /></Suspense>} />
-                  <Route path="/discussion/:threadId" element={<Suspense fallback={discussionFallback}><Discussion course={courses[selectedCourseIdx]} user={user} coursesLoaded={gradesLoaded} coursesError={gradesError} onRetry={() => setGradesReload((value) => value + 1)} /></Suspense>} />
+                  <Route path="/discussion/karma" element={<Suspense fallback={discussionFallback}><DiscussionKarma course={courses[selectedCourseIdx]} user={user} coursesLoaded={gradesLoaded} coursesError={gradesError} onRetry={() => setGradesReload((value) => value + 1)} /></Suspense>} />
+                  <Route path="/discussion/:threadId?" element={<Suspense fallback={discussionFallback}><Discussion course={courses[selectedCourseIdx]} user={user} coursesLoaded={gradesLoaded} coursesError={gradesError} onRetry={() => setGradesReload((value) => value + 1)} /></Suspense>} />
                   <Route
                     path="/what-if"
                     element={

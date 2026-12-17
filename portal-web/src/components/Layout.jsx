@@ -21,7 +21,9 @@ export function Layout({ user, onLogout, courses, selectedCourseKey, onSelectCou
   const navigate = useNavigate();
   const hosts = portalHosts();
   const onMaterialsHost = window.location.hostname.startsWith('materials.');
-  const discussionPage = location.pathname.startsWith('/discussion');
+  const discussionPath = location.pathname.toLowerCase().replace(/\/+$/, '');
+  const discussionPage = discussionPath.startsWith('/discussion');
+  const fixedDiscussionPage = discussionPage && discussionPath !== '/discussion/karma';
 
   const navClass = (active) =>
     `inline-flex min-h-11 items-center whitespace-nowrap rounded-md px-3 py-1.5 transition sm:min-h-9 ${
@@ -34,7 +36,7 @@ export function Layout({ user, onLogout, courses, selectedCourseKey, onSelectCou
   };
 
   return (
-    <div className={`min-h-screen bg-gray-50 ${discussionPage ? 'flex h-screen h-dvh flex-col overflow-hidden' : ''}`}>
+    <div className={`min-h-screen bg-gray-50 ${fixedDiscussionPage ? 'flex h-screen h-dvh flex-col overflow-hidden' : ''}`}>
       {user && (
         <nav className="shrink-0 border-b border-gray-200 bg-white shadow-sm" aria-label="Student portal">
           <div className={`${discussionPage ? widePageClass : pageClass} py-3`}>
@@ -58,7 +60,7 @@ export function Layout({ user, onLogout, courses, selectedCourseKey, onSelectCou
           </div>
         </nav>
       )}
-      <main className={`${discussionPage ? `${widePageClass} flex min-h-0 flex-1 flex-col overflow-y-auto py-4 sm:py-6 lg:overflow-hidden` : `${pageClass} py-6`}`}>
+      <main className={`${fixedDiscussionPage ? `${widePageClass} flex min-h-0 flex-1 flex-col overflow-y-auto py-4 sm:py-6 lg:overflow-hidden` : discussionPage ? `${widePageClass} py-4 sm:py-6` : `${pageClass} py-6`}`}>
         {children}
       </main>
     </div>

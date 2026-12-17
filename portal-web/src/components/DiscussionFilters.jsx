@@ -4,8 +4,8 @@ const QUICK_FILTERS = [
   ['all', 'All posts'],
   ['unread', 'Unread'],
   ['updated', 'Recently updated'],
-  ['unanswered', 'Unanswered'],
-  ['unresolved', 'Unresolved'],
+  ['unanswered', 'No answers'],
+  ['unresolved', 'No accepted answer'],
   ['endorsed', 'Teacher endorsed'],
   ['following', 'Following'],
   ['bookmarked', 'Bookmarked'],
@@ -74,8 +74,8 @@ export function DiscussionFilters({ filters, categories, admin, onChange, onClea
         </button>
       </div>
       <div className="flex flex-wrap gap-2 px-3 pb-3">
-        {['all', 'unread', 'unanswered'].map((value) => {
-          const labels = { all: 'All posts', unread: 'Unread', unanswered: 'Unanswered' };
+        {['all', 'unread', 'unresolved'].map((value) => {
+          const labels = { all: 'All posts', unread: 'Unread', unresolved: 'No accepted answer' };
           return <button key={value} type="button" onClick={() => set('filter', value)} aria-pressed={filters.filter === value} className={quickButtonClass(filters.filter === value)}>{labels[value]}</button>;
         })}
       </div>

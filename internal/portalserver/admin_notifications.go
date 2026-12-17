@@ -19,6 +19,7 @@ type AdminNotification struct {
 	Kind           string  `json:"kind"`
 	Title          string  `json:"title"`
 	AuthorLabel    string  `json:"authorName"`
+	Anonymous      bool    `json:"anonymous"`
 	CreatedAt      string  `json:"createdAt"`
 	ReadAt         *string `json:"readAt"`
 	DeepLink       string  `json:"deepLink"`
@@ -88,9 +89,10 @@ func (s *Store) ListAdminNotifications() ([]AdminNotification, int, error) {
 	}
 	rows, err := tx.Query(`SELECT n.id, n.thread_id, n.course_year_id, n.term_id,
 		c.course_name, c.course_year_name, c.term_name, n.kind, n.title, n.author_label,
-		n.created_at, n.read_at
+		n.created_at, n.read_at, COALESCE(t.anonymous, 0)
 		FROM admin_notifications n
 		JOIN published_courses c ON c.course_year_id = n.course_year_id AND c.term_id = n.term_id
+		LEFT JOIN discussion_threads t ON t.id = n.thread_id
 		ORDER BY n.id DESC LIMIT 200`)
 	if err != nil {
 		return nil, 0, err
@@ -101,7 +103,7 @@ func (s *Store) ListAdminNotifications() ([]AdminNotification, int, error) {
 		if err := rows.Scan(&notification.ID, &notification.ThreadID, &notification.CourseYearID,
 			&notification.TermID, &notification.CourseName, &notification.CourseYearName,
 			&notification.TermName, &notification.Kind, &notification.Title, &notification.AuthorLabel,
-			&notification.CreatedAt, &notification.ReadAt); err != nil {
+			&notification.CreatedAt, &notification.ReadAt, &notification.Anonymous); err != nil {
 			rows.Close()
 			return nil, 0, err
 		}

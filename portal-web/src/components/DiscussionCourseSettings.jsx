@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { adminListStudents, deleteDiscussionCategory, getDiscussionRestrictions, removeDiscussionRestriction, saveDiscussionCategory, setDiscussionRestriction } from '../api';
 import { discussionError, localDateTimeValue } from '../discussionFormat';
 import { discussionPrimaryButtonClass } from './DiscussionUI';
+import { DiscussionKarmaSettings } from './DiscussionKarmaSettings';
 
 const blankCategory = { name: '', template: '', approvalRequired: false, active: true, sortOrder: 0 };
 
@@ -97,6 +98,7 @@ export function DiscussionCourseSettings({ course, categories, onClose, onChange
               <div className="flex gap-2"><button type="submit" disabled={saving} className={discussionPrimaryButtonClass}>Save category</button>{category.id && <button type="button" onClick={() => setCategory(blankCategory)} className="rounded-lg px-3 py-2 text-sm text-gray-600">Cancel edit</button>}</div>
             </form>
           </section>
+          <DiscussionKarmaSettings key={`${course.courseYearId}-${course.termId}`} course={course} onChanged={onChanged} />
           <section>
             <h3 className="font-semibold text-gray-900">Temporary posting restrictions</h3>
             <p className="mt-1 text-sm text-gray-500">Restricted students can still read.</p>

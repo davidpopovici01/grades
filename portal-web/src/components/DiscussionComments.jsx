@@ -16,6 +16,7 @@ function Comment({ comment, replies, allComments, threadId, answerId, admin, rea
       <article className="py-3">
         <div className="flex flex-wrap items-center gap-2 text-xs text-gray-500">
           <span className="font-semibold text-gray-700">{discussionAuthor(comment, admin)}</span>
+          {admin && comment.anonymous && <DiscussionBadge tone="violet">Anonymous to classmates</DiscussionBadge>}
           {comment.teacher && <DiscussionBadge tone="amber">Teacher</DiscussionBadge>}
           {comment.staffOnly && <DiscussionBadge tone="violet">Staff only</DiscussionBadge>}
           <time dateTime={comment.createdAt}>{formatDiscussionDate(comment.createdAt)}</time>

@@ -724,7 +724,7 @@ func TestDiscussionIDRemappingAndCourseDeletion(t *testing.T) {
 	for _, table := range []string{
 		"discussion_categories", "discussion_threads", "discussion_entries", "discussion_aliases", "discussion_attachments",
 		"discussion_revisions", "discussion_reads", "discussion_follows", "discussion_bookmarks", "discussion_reactions",
-		"discussion_notifications", "discussion_restrictions", "discussion_polls", "discussion_poll_options", "discussion_poll_votes",
+		"discussion_notifications", "discussion_restrictions", "discussion_karma_settings", "discussion_polls", "discussion_poll_options", "discussion_poll_votes",
 	} {
 		var count int
 		if err := server.store.db.QueryRow(`SELECT COUNT(*) FROM ` + table).Scan(&count); err != nil {
