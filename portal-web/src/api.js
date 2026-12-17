@@ -3,6 +3,7 @@ import { downloadFile, resetDownloads } from './downloads';
 const API_BASE = '/api';
 
 async function apiFetch(path, options = {}) {
+  const requestToken = options.headers?.Authorization || '';
   const res = await fetch(`${API_BASE}${path}`, {
     credentials: 'same-origin',
     headers: {
@@ -13,8 +14,12 @@ async function apiFetch(path, options = {}) {
   });
 
   if (res.status === 401) {
-    if (path.startsWith('/admin/')) resetDownloads();
-    else window.dispatchEvent(new CustomEvent('auth:unauthorized'));
+    if (path.startsWith('/admin/')) {
+      const currentToken = `Bearer ${sessionStorage.getItem('adminToken') || ''}`;
+      if (requestToken === currentToken) resetDownloads();
+    } else {
+      window.dispatchEvent(new CustomEvent('auth:unauthorized'));
+    }
   }
 
   const data = await res.json().catch(() => null);

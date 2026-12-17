@@ -2,7 +2,7 @@ export const DOWNLOAD_EVENT = 'portal:download';
 export const DOWNLOAD_RESET_EVENT = 'portal:download-reset';
 
 const controllers = new Map();
-const MAX_BUFFERED_DOWNLOADS = 4;
+const MAX_BUFFERED_DOWNLOADS_PER_GROUP = 4;
 let nextId = 0;
 let session = 0;
 
@@ -53,12 +53,12 @@ async function readResponse(response, onProgress) {
 }
 
 export function cancelDownload(id) {
-  controllers.get(id)?.abort();
+  controllers.get(id)?.controller.abort();
 }
 
 export function resetDownloads() {
   session += 1;
-  for (const controller of controllers.values()) controller.abort();
+  for (const { controller } of controllers.values()) controller.abort();
   controllers.clear();
   window.dispatchEvent(new CustomEvent(DOWNLOAD_RESET_EVENT));
 }
@@ -80,7 +80,8 @@ export async function downloadFile(url, { filename = 'download', headers = {}, a
 
   const id = ++nextId;
   let current = { id, filename, state: 'pending', received: 0, total: null };
-  if (controllers.size >= MAX_BUFFERED_DOWNLOADS) {
+  const activeInGroup = [...controllers.values()].filter((download) => download.admin === admin).length;
+  if (activeInGroup >= MAX_BUFFERED_DOWNLOADS_PER_GROUP) {
     const error = new Error('Too many active downloads. Wait for one to finish and try again.');
     update({ ...current, state: 'failed', error: error.message });
     throw error;
@@ -88,7 +89,8 @@ export async function downloadFile(url, { filename = 'download', headers = {}, a
 
   const downloadSession = session;
   const controller = new AbortController();
-  controllers.set(id, controller);
+  let authenticationFailed = false;
+  controllers.set(id, { controller, admin });
   const publish = () => {
     if (downloadSession === session) update(current);
   };
@@ -101,8 +103,14 @@ export async function downloadFile(url, { filename = 'download', headers = {}, a
       signal: controller.signal,
     });
     if (response.status === 401 && downloadSession === session) {
-      if (admin) resetDownloads();
-      else window.dispatchEvent(new CustomEvent('auth:unauthorized'));
+      authenticationFailed = true;
+      if (admin) {
+        const requestToken = headers.Authorization || '';
+        const currentToken = `Bearer ${sessionStorage.getItem('adminToken') || ''}`;
+        if (requestToken === currentToken) resetDownloads();
+      } else {
+        window.dispatchEvent(new CustomEvent('auth:unauthorized'));
+      }
     }
     if (!response.ok) {
       const data = await response.json().catch(() => null);
@@ -140,11 +148,11 @@ export async function downloadFile(url, { filename = 'download', headers = {}, a
     publish();
     return { id, cancelled: false };
   } catch (error) {
-    current = controller.signal.aborted
+    current = controller.signal.aborted && !authenticationFailed
       ? { ...current, state: 'cancelled' }
       : { ...current, state: 'failed', error: error.message };
     publish();
-    if (controller.signal.aborted) return { id, cancelled: true };
+    if (controller.signal.aborted && !authenticationFailed) return { id, cancelled: true };
     throw error;
   } finally {
     controllers.delete(id);
