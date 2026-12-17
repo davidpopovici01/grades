@@ -1,20 +1,31 @@
 import { useEffect, useState } from 'react';
-import { getMaterials, materialDownloadURL } from '../api';
+import { downloadMaterial, getMaterials } from '../api';
 import { formatSize } from '../format';
 import { resolveCourse } from '../hooks/useCourseSelection';
 import { cardClass } from '../ui';
 
 function FileRow({ course, categoryId, file }) {
+  const [downloadError, setDownloadError] = useState(null);
+  const download = () => {
+    setDownloadError(null);
+    downloadMaterial(course.courseYearId, course.termId, categoryId, file.name)
+      .catch((err) => setDownloadError(err.message));
+  };
+
   return (
-    <a
-      href={materialDownloadURL(course.courseYearId, course.termId, categoryId, file.name)}
-      className="flex flex-col gap-1 px-4 py-3 transition hover:bg-gray-50 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-6"
-    >
-      <span className="min-w-0 break-all text-sm font-medium text-blue-700">{file.name}</span>
-      <span className="whitespace-nowrap text-xs text-gray-400 sm:pl-4">
-        {formatSize(file.size)} · {new Date(file.modified).toLocaleDateString()}
-      </span>
-    </a>
+    <div>
+      <button
+        type="button"
+        onClick={download}
+        className="flex w-full flex-col gap-1 px-4 py-3 text-left transition hover:bg-gray-50 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-6"
+      >
+        <span className="min-w-0 break-all text-sm font-medium text-blue-700">{file.name}</span>
+        <span className="whitespace-nowrap text-xs text-gray-400 sm:pl-4">
+          {formatSize(file.size)} · {new Date(file.modified).toLocaleDateString()}
+        </span>
+      </button>
+      {downloadError && <div className="px-4 pb-3 text-xs text-red-600 sm:px-6" role="alert">{downloadError}</div>}
+    </div>
   );
 }
 

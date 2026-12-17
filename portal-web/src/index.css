@@ -13,6 +13,22 @@ body {
   min-height: 100vh;
 }
 
+@keyframes download-progress {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(300%); }
+}
+
+.download-progress-indeterminate {
+  animation: download-progress 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .download-progress-indeterminate {
+    animation: none;
+    width: 100%;
+  }
+}
+
 @layer base {
   button, a, input, select, textarea {
     @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1;

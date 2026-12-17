@@ -20,6 +20,7 @@ import { AdminActivity } from './components/AdminActivity';
 import { Materials } from './components/Materials';
 import { Submissions } from './components/Submissions';
 import { UpcomingAssignments } from './components/UpcomingAssignments';
+import { DownloadStatus } from './components/DownloadStatus';
 
 const Discussion = lazy(() => import('./components/Discussion').then((module) => ({ default: module.Discussion })));
 const DiscussionKarma = lazy(() => import('./components/DiscussionKarma').then((module) => ({ default: module.DiscussionKarma })));
@@ -166,6 +167,7 @@ function App() {
           }
         />
       </Routes>
+      <DownloadStatus />
     </BrowserRouter>
   );
 }
