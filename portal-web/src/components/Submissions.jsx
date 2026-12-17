@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { getSubmissions, getSubmissionDetail, uploadSubmissionSlot, deleteSubmissionSlot, downloadSubmissionSlot, submitSubmission, runMyTests, getSubmissionFileText, downloadSubmissionFile, assignmentResourceDownloadURL } from '../api';
+import { getSubmissions, getSubmissionDetail, uploadSubmissionSlot, deleteSubmissionSlot, downloadSubmissionSlot, submitSubmission, runMyTests, getSubmissionFileText, downloadSubmissionFile, downloadAssignmentResource } from '../api';
 import { formatSize, isViewable } from '../format';
 import { resolveCourse } from '../hooks/useCourseSelection';
 import { buttonClass, cardClass, dangerTextButtonClass, neutralTextButtonClass, primaryButtonClass, successButtonClass, textButtonClass } from '../ui';
@@ -205,6 +205,11 @@ function AssignmentCard({ assignment }) {
   const onFileDownload = (submissionId, name) => {
     setError(null);
     downloadSubmissionFile(submissionId, name).catch((err) => setError(err.message));
+  };
+
+  const onResourceDownload = (file) => {
+    setError(null);
+    downloadAssignmentResource(summary.id, file.name, file.size).catch((err) => setError(err.message));
   };
 
   const toggleFileView = (submissionId, name) => {
@@ -439,17 +444,17 @@ function AssignmentCard({ assignment }) {
           </h4>
           <div className="divide-y divide-gray-100">
             {summary.resources.map((file) => (
-              <a
+              <button
+                type="button"
                 key={file.name}
-                href={assignmentResourceDownloadURL(summary.id, file.name)}
-                download={file.name}
-                className="flex flex-col gap-1 px-3 py-2 transition hover:bg-gray-50 sm:flex-row sm:items-center sm:justify-between sm:gap-3"
+                onClick={() => onResourceDownload(file)}
+                className="flex w-full flex-col gap-1 px-3 py-2 text-left transition hover:bg-gray-50 sm:flex-row sm:items-center sm:justify-between sm:gap-3"
               >
                 <span className="min-w-0 break-all text-sm font-medium text-blue-700">{file.name}</span>
                 <span className="whitespace-nowrap text-xs text-gray-400">
                   {formatSize(file.size)} · {new Date(file.modified).toLocaleDateString()}
                 </span>
-              </a>
+              </button>
             ))}
           </div>
         </div>

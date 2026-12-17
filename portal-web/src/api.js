@@ -1,6 +1,9 @@
+import { downloadFile, resetDownloads } from './downloads';
+
 const API_BASE = '/api';
 
 async function apiFetch(path, options = {}) {
+  const requestToken = options.headers?.Authorization || '';
   const res = await fetch(`${API_BASE}${path}`, {
     credentials: 'same-origin',
     headers: {
@@ -10,8 +13,13 @@ async function apiFetch(path, options = {}) {
     ...options,
   });
 
-  if (res.status === 401 && !path.startsWith('/admin/')) {
-    window.dispatchEvent(new CustomEvent('auth:unauthorized'));
+  if (res.status === 401) {
+    if (path.startsWith('/admin/')) {
+      const currentToken = `Bearer ${sessionStorage.getItem('adminToken') || ''}`;
+      if (requestToken === currentToken) resetDownloads();
+    } else {
+      window.dispatchEvent(new CustomEvent('auth:unauthorized'));
+    }
   }
 
   const data = await res.json().catch(() => null);
@@ -85,6 +93,14 @@ export const getMaterials = () =>
 export const materialDownloadURL = (courseYearId, termId, categoryId, name) =>
   `${API_BASE}/materials/download/${courseYearId}/${termId}/${categoryId ? `${encodeURIComponent(categoryId)}/` : ''}${encodeURIComponent(name)}`;
 
+const NATIVE_DOWNLOAD_MIN_BYTES = 16 * 1024 * 1024;
+
+export const downloadMaterial = (courseYearId, termId, categoryId, name, size = 0) =>
+  downloadFile(materialDownloadURL(courseYearId, termId, categoryId, name), {
+    filename: name,
+    native: size >= NATIVE_DOWNLOAD_MIN_BYTES,
+  });
+
 const materialsQuery = (courseYearId, termId, extra = '') =>
   `courseYearId=${courseYearId}&termId=${termId}${extra}`;
 
@@ -119,25 +135,10 @@ export const adminUploadMaterials = (courseYearId, termId, categoryId, files) =>
 export const adminDownloadMaterial = (courseYearId, termId, categoryId, name) => {
   const token = sessionStorage.getItem('adminToken') || '';
   const query = materialsQuery(courseYearId, termId, `&file=${encodeURIComponent(name)}${categoryId ? `&category=${encodeURIComponent(categoryId)}` : ''}`);
-  return fetch(`${API_BASE}/admin/materials/download?${query}`, {
-    credentials: 'same-origin',
+  return downloadFile(`${API_BASE}/admin/materials/download?${query}`, {
+    filename: name,
     headers: { Authorization: `Bearer ${token}` },
-  }).then(async (res) => {
-    if (!res.ok) {
-      const data = await res.json().catch(() => null);
-      const error = new Error(data?.error || `HTTP ${res.status}`);
-      error.status = res.status;
-      throw error;
-    }
-    const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = name;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
+    admin: true,
   });
 };
 
@@ -253,21 +254,7 @@ export const deleteSubmissionSlot = (assignmentId, name) =>
 
 // downloadSubmissionSlot fetches a staged (not yet submitted) file.
 export const downloadSubmissionSlot = (assignmentId, name) =>
-  fetch(`${API_BASE}/submissions/${assignmentId}/slot/${encodeURIComponent(name)}`, {
-    credentials: 'same-origin',
-  }).then(async (res) => {
-    if (!res.ok) {
-      const data = await res.json().catch(() => null);
-      throw new Error(data?.error || `HTTP ${res.status}`);
-    }
-    const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = name;
-    a.click();
-    URL.revokeObjectURL(url);
-  });
+  downloadFile(`${API_BASE}/submissions/${assignmentId}/slot/${encodeURIComponent(name)}`, { filename: name });
 
 // getSubmissionFileText fetches a submitted file as text for inline viewing.
 export const getSubmissionFileText = (submissionId, name) =>
@@ -283,21 +270,7 @@ export const getSubmissionFileText = (submissionId, name) =>
 
 // downloadSubmissionFile downloads one file of a past submission attempt.
 export const downloadSubmissionFile = (submissionId, name) =>
-  fetch(`${API_BASE}/submission-files/${submissionId}/${encodeURIComponent(name)}`, {
-    credentials: 'same-origin',
-  }).then(async (res) => {
-    if (!res.ok) {
-      const data = await res.json().catch(() => null);
-      throw new Error(data?.error || `HTTP ${res.status}`);
-    }
-    const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = name;
-    a.click();
-    URL.revokeObjectURL(url);
-  });
+  downloadFile(`${API_BASE}/submission-files/${submissionId}/${encodeURIComponent(name)}`, { filename: name });
 
 // submitSubmission finalizes the staged draft into a submission attempt.
 export const submitSubmission = (assignmentId, confirmLate = false) =>
@@ -335,6 +308,12 @@ export const adminDeleteSubAssignment = (id) =>
 export const assignmentResourceDownloadURL = (assignmentId, name) =>
   `${API_BASE}/submissions/${assignmentId}/resources/${encodeURIComponent(name)}`;
 
+export const downloadAssignmentResource = (assignmentId, name, size = 0) =>
+  downloadFile(assignmentResourceDownloadURL(assignmentId, name), {
+    filename: name,
+    native: size >= NATIVE_DOWNLOAD_MIN_BYTES,
+  });
+
 export const adminUploadAssignmentResources = (assignmentId, files) => {
   const token = sessionStorage.getItem('adminToken') || '';
   const form = new FormData();
@@ -359,25 +338,10 @@ export const adminUploadAssignmentResources = (assignmentId, files) => {
 
 export const adminDownloadAssignmentResource = (assignmentId, name) => {
   const token = sessionStorage.getItem('adminToken') || '';
-  return fetch(`${API_BASE}/admin/submissions/assignments/${assignmentId}/resources/${encodeURIComponent(name)}`, {
-    credentials: 'same-origin',
+  return downloadFile(`${API_BASE}/admin/submissions/assignments/${assignmentId}/resources/${encodeURIComponent(name)}`, {
+    filename: name,
     headers: { Authorization: `Bearer ${token}` },
-  }).then(async (res) => {
-    if (!res.ok) {
-      const data = await res.json().catch(() => null);
-      const error = new Error(data?.error || `HTTP ${res.status}`);
-      error.status = res.status;
-      throw error;
-    }
-    const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = name;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
+    admin: true,
   });
 };
 
@@ -538,51 +502,19 @@ export const adminGetSubmissionFileText = (submissionId, name) => {
 // submission for an assignment as one zip, one folder per student.
 export const adminDownloadSubmissionsZip = (assignmentId) => {
   const token = sessionStorage.getItem('adminToken') || '';
-  return fetch(`${API_BASE}/admin/submissions/assignments/${assignmentId}/download`, {
-    credentials: 'same-origin',
+  return downloadFile(`${API_BASE}/admin/submissions/assignments/${assignmentId}/download`, {
+    filename: `submissions-assignment-${assignmentId}.zip`,
     headers: { Authorization: `Bearer ${token}` },
-  }).then(async (res) => {
-    if (!res.ok) {
-      const data = await res.json().catch(() => null);
-      const error = new Error(data?.error || `HTTP ${res.status}`);
-      error.status = res.status;
-      throw error;
-    }
-    const blob = await res.blob();
-    const disposition = res.headers.get('Content-Disposition') || '';
-    const match = disposition.match(/filename="?([^";]+)"?/);
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = match ? match[1] : `submissions-assignment-${assignmentId}.zip`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
+    admin: true,
   });
 };
 
 export const adminDownloadSubmissionFile = (submissionId, name) => {
   const token = sessionStorage.getItem('adminToken') || '';
-  return fetch(`${API_BASE}/admin/submissions/submissions/${submissionId}/files/${encodeURIComponent(name)}`, {
-    credentials: 'same-origin',
+  return downloadFile(`${API_BASE}/admin/submissions/submissions/${submissionId}/files/${encodeURIComponent(name)}`, {
+    filename: name,
     headers: { Authorization: `Bearer ${token}` },
-  }).then(async (res) => {
-    if (!res.ok) {
-      const data = await res.json().catch(() => null);
-      const error = new Error(data?.error || `HTTP ${res.status}`);
-      error.status = res.status;
-      throw error;
-    }
-    const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = name;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
+    admin: true,
   });
 };
 
@@ -604,27 +536,10 @@ export const adminGetPairDiff = (assignmentId, studentA, studentB) =>
 // older runs).
 export const adminDownloadPlagReport = (assignmentId) => {
   const token = sessionStorage.getItem('adminToken') || '';
-  return fetch(`${API_BASE}/admin/submissions/assignments/${assignmentId}/plagiarism/report`, {
-    credentials: 'same-origin',
+  return downloadFile(`${API_BASE}/admin/submissions/assignments/${assignmentId}/plagiarism/report`, {
+    filename: `plag-report-assignment-${assignmentId}.jplag`,
     headers: { Authorization: `Bearer ${token}` },
-  }).then(async (res) => {
-    if (!res.ok) {
-      const data = await res.json().catch(() => null);
-      const error = new Error(data?.error || `HTTP ${res.status}`);
-      error.status = res.status;
-      throw error;
-    }
-    const blob = await res.blob();
-    const disposition = res.headers.get('Content-Disposition') || '';
-    const match = disposition.match(/filename="?([^";]+)"?/);
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = match ? match[1] : `plag-report-assignment-${assignmentId}.jplag`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
+    admin: true,
   });
 };
 
@@ -988,25 +903,9 @@ export const removeDiscussionRestriction = (course, studentId) =>
 
 export const downloadAdminDiscussionStats = async (course, filters = {}) => {
   const token = sessionStorage.getItem('adminToken') || '';
-  const res = await fetch(`${API_BASE}/admin/discussion-stats/csv${discussionQuery(course, { ...filters, from: dateBoundary(filters.from), to: dateBoundary(filters.to, true) })}`, {
-    credentials: 'same-origin',
+  return downloadFile(`${API_BASE}/admin/discussion-stats/csv${discussionQuery(course, { ...filters, from: dateBoundary(filters.from), to: dateBoundary(filters.to, true) })}`, {
+    filename: 'discussion-stats.csv',
     headers: { Authorization: `Bearer ${token}` },
+    admin: true,
   });
-  if (!res.ok) {
-    const data = await res.json().catch(() => null);
-    const error = new Error(data?.error || `HTTP ${res.status}`);
-    error.status = res.status;
-    throw error;
-  }
-  const blob = await res.blob();
-  const disposition = res.headers.get('Content-Disposition') || '';
-  const match = disposition.match(/filename="?([^";]+)"?/);
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = match?.[1] || 'discussion-stats.csv';
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  URL.revokeObjectURL(url);
 };
