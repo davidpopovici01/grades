@@ -3,6 +3,7 @@ package portalserver
 import (
 	"net/http"
 	"testing"
+	"time"
 )
 
 func TestDiscussionKarmaIgnoresDeletedAnswerAndParentComments(t *testing.T) {
@@ -97,5 +98,28 @@ func TestDiscussionRestrictionWithoutExpiryAndStaffAnswerNote(t *testing.T) {
 	}
 	if count != 0 {
 		t.Fatalf("deleted answer comment was inserted: %d", count)
+	}
+}
+
+func TestDiscussionRestrictionExpiryUsesTimestampPrecision(t *testing.T) {
+	server, _, _, _ := newDiscussionTestServer(t)
+	store := server.store
+	karmaThread(t, store, 1, 1, 1, discussionQuestion, false)
+	expiresAt := time.Now().UTC().Add(500 * time.Millisecond).Format(time.RFC3339Nano)
+	if _, err := store.db.Exec(`INSERT INTO discussion_restrictions
+		(course_year_id, term_id, student_pk, reason, expires_at, created_at, updated_at, karma_penalty)
+		VALUES (1, 1, 1, 'Precision', ?, '2020-01-01T00:00:00Z', '2020-01-01T00:00:00Z', 20)`, expiresAt); err != nil {
+		t.Fatal(err)
+	}
+	john := karmaStudent(t, karmaResult(t, store, 1, 1), 1)
+	if john.LostByRule["restrictionPenalty"] != 20 {
+		t.Fatalf("future fractional-second restriction was ignored: %+v", john)
+	}
+	if _, err := store.db.Exec(`UPDATE discussion_restrictions SET expires_at = ?`, time.Now().UTC().Add(-time.Second).Format(time.RFC3339Nano)); err != nil {
+		t.Fatal(err)
+	}
+	john = karmaStudent(t, karmaResult(t, store, 1, 1), 1)
+	if john.LostByRule["restrictionPenalty"] != 0 {
+		t.Fatalf("expired restriction still deducts karma: %+v", john)
 	}
 }

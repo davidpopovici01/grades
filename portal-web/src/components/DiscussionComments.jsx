@@ -44,7 +44,8 @@ function revisionCount(comment) {
   return Number(comment.revisionCount || 0);
 }
 
-export function DiscussionComments({ threadId, answerId = null, comments = [], admin, readOnly, onCreate, onUpdate, onDelete, onRestore }) {
+export function DiscussionComments({ threadId, answerId = null, comments = [], admin, readOnly, targetDeleted = false, onCreate, onUpdate, onDelete, onRestore }) {
+  const commentsReadOnly = readOnly || targetDeleted;
   const relevant = comments.filter((comment) => answerId
     ? String(comment.answerId || '') === String(answerId) || String(comment.parentId || '') === String(answerId)
     : !comment.answerId);
@@ -55,9 +56,9 @@ export function DiscussionComments({ threadId, answerId = null, comments = [], a
     <section className="mt-4 border-t border-gray-100 pt-3" aria-label={answerId ? 'Answer comments' : 'Thread comments'}>
       <div className="flex items-center justify-between gap-3">
         <h4 className="text-sm font-semibold text-gray-800">Comments <span className="font-normal text-gray-500">{relevant.length}</span></h4>
-        {!readOnly && <button type="button" onClick={() => setShowForm((value) => !value)} className="inline-flex min-h-11 items-center text-sm font-medium text-blue-700 hover:underline sm:min-h-9" aria-expanded={showForm}>Add comment</button>}
+        {!commentsReadOnly && <button type="button" onClick={() => setShowForm((value) => !value)} className="inline-flex min-h-11 items-center text-sm font-medium text-blue-700 hover:underline sm:min-h-9" aria-expanded={showForm}>Add comment</button>}
       </div>
-      {relevant.length > 0 ? <ul className="divide-y divide-gray-100">{roots.map((comment) => <Comment key={comment.id} comment={comment} allComments={relevant} threadId={threadId} answerId={answerId} admin={admin} readOnly={readOnly} onCreate={onCreate} onUpdate={onUpdate} onDelete={onDelete} onRestore={onRestore} />)}</ul> : <p className="py-3 text-xs text-gray-500">No comments yet.</p>}
+      {relevant.length > 0 ? <ul className="divide-y divide-gray-100">{roots.map((comment) => <Comment key={comment.id} comment={comment} allComments={relevant} threadId={threadId} answerId={answerId} admin={admin} readOnly={commentsReadOnly} onCreate={onCreate} onUpdate={onUpdate} onDelete={onDelete} onRestore={onRestore} />)}</ul> : <p className="py-3 text-xs text-gray-500">No comments yet.</p>}
       {showForm && <div className="mt-2"><DiscussionEntryForm admin={admin} autoFocus onCancel={() => setShowForm(false)} onSubmit={async (body, images) => { await onCreate({ ...body, answerId }, images); setShowForm(false); }} /></div>}
     </section>
   );

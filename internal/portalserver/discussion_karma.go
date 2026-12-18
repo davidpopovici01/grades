@@ -240,7 +240,7 @@ func (c *discussionKarmaCalculator) load(courseYearID, termID int) error {
 		*item.destination = values
 	}
 	restrictionRows, err := c.db.QueryContext(c.ctx, `SELECT student_pk, karma_penalty FROM discussion_restrictions
-		WHERE course_year_id = ? AND term_id = ? AND (expires_at IS NULL OR expires_at > ?)`, courseYearID, termID, c.now)
+		WHERE course_year_id = ? AND term_id = ? AND (expires_at IS NULL OR julianday(expires_at) > julianday(?))`, courseYearID, termID, c.now)
 	if err != nil {
 		return err
 	}

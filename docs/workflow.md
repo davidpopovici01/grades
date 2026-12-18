@@ -377,7 +377,7 @@ Default levels:
 
 Levels continue without a maximum. By default, each additional 500 karma advances one level: 2000 is Level 9 — Grandmaster II, then 2500 is Level 10 — Grandmaster III. The teacher can customize title names, thresholds, and the later-level interval.
 
-The public student leaderboard excludes anonymous and private activity, including its effect on public scores, counts, and ranks. It uses current roster names and public aggregate activity only, without voter identities or thread links. Students can see their own full totals and detailed points breakdown, including anonymous/private activity; the teacher can see all full breakdowns and include karma in the CSV report.
+The public student leaderboard excludes anonymous and private activity, including its effect on public scores, counts, and ranks. It uses current roster names and public aggregate activity only, without voter identities or thread links. Restriction penalties are disciplinary details visible only to the student and teacher, so they do not change the public leaderboard. Students can see their own full totals and detailed points breakdown, including anonymous/private activity; the teacher can see all full breakdowns and include karma in the CSV report.
 
 Notifications are in-app rather than email. Discussion content remains available to the teacher if a student leaves the roster, but that student loses access; deleting a published course also deletes its discussion records, karma settings, and uploaded images.
 
