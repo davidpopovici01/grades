@@ -41,6 +41,7 @@ type DiscussionKarmaCounts struct {
 	StudentDownvotesReceived   int `json:"studentDownvotesReceived"`
 	TeacherDownvotesReceived   int `json:"teacherDownvotesReceived"`
 	DownvoteThresholdPenalties int `json:"downvoteThresholdPenalties"`
+	RestrictionPenalties       int `json:"restrictionPenalties"`
 }
 
 // DiscussionKarmaLeaderboardEntry is safe for every student in the course.
@@ -107,11 +108,14 @@ type discussionKarmaThread struct {
 type discussionKarmaEntry struct {
 	ID        int64
 	ThreadID  int64
+	ParentID  *int64
+	AnswerID  *int64
 	Kind      string
 	StudentPK int
 	Teacher   bool
 	Anonymous bool
 	Endorsed  bool
+	DeletedAt *string
 }
 
 type discussionKarmaReaction struct {
@@ -126,18 +130,24 @@ type discussionKarmaThreadStudent struct {
 	StudentPK int
 }
 
+type discussionKarmaRestriction struct {
+	StudentPK int
+	Penalty   int
+}
+
 type discussionKarmaCalculator struct {
-	ctx       context.Context
-	db        *sql.Tx
-	settings  DiscussionKarmaSettings
-	roster    map[int]*DiscussionKarmaStudent
-	threads   map[int64]discussionKarmaThread
-	entries   map[int64]discussionKarmaEntry
-	reactions []discussionKarmaReaction
-	polls     []discussionKarmaThreadStudent
-	follows   []discussionKarmaThreadStudent
-	bookmarks []discussionKarmaThreadStudent
-	now       string
+	ctx          context.Context
+	db           *sql.Tx
+	settings     DiscussionKarmaSettings
+	roster       map[int]*DiscussionKarmaStudent
+	threads      map[int64]discussionKarmaThread
+	entries      map[int64]discussionKarmaEntry
+	reactions    []discussionKarmaReaction
+	polls        []discussionKarmaThreadStudent
+	follows      []discussionKarmaThreadStudent
+	bookmarks    []discussionKarmaThreadStudent
+	restrictions []discussionKarmaRestriction
+	now          string
 }
 
 const discussionKarmaVisibleThread = `t.course_year_id = ? AND t.term_id = ?
@@ -229,7 +239,20 @@ func (c *discussionKarmaCalculator) load(courseYearID, termID int) error {
 		}
 		*item.destination = values
 	}
-	return nil
+	restrictionRows, err := c.db.QueryContext(c.ctx, `SELECT student_pk, karma_penalty FROM discussion_restrictions
+		WHERE course_year_id = ? AND term_id = ? AND (expires_at IS NULL OR expires_at > ?)`, courseYearID, termID, c.now)
+	if err != nil {
+		return err
+	}
+	defer restrictionRows.Close()
+	for restrictionRows.Next() {
+		var restriction discussionKarmaRestriction
+		if err := restrictionRows.Scan(&restriction.StudentPK, &restriction.Penalty); err != nil {
+			return err
+		}
+		c.restrictions = append(c.restrictions, restriction)
+	}
+	return restrictionRows.Err()
 }
 
 func (c *discussionKarmaCalculator) loadThreadStudents(query string, courseYearID, termID int) ([]discussionKarmaThreadStudent, error) {
@@ -304,10 +327,9 @@ func (c *discussionKarmaCalculator) loadThreads(courseYearID, termID int) error 
 }
 
 func (c *discussionKarmaCalculator) loadEntries(courseYearID, termID int) error {
-	rows, err := c.db.QueryContext(c.ctx, `SELECT e.id, e.thread_id, e.kind, e.student_pk, e.teacher, e.anonymous, e.endorsed
+	rows, err := c.db.QueryContext(c.ctx, `SELECT e.id, e.thread_id, e.parent_id, e.answer_id, e.kind, e.student_pk, e.teacher, e.anonymous, e.endorsed, e.deleted_at
 		FROM discussion_entries e JOIN discussion_threads t ON t.id = e.thread_id
-		WHERE `+discussionKarmaVisibleThread+` AND e.deleted_at IS NULL
-		AND e.kind IN ('answer', 'comment')`, courseYearID, termID, c.now)
+		WHERE `+discussionKarmaVisibleThread+` AND e.kind IN ('answer', 'comment')`, courseYearID, termID, c.now)
 	if err != nil {
 		return err
 	}
@@ -315,7 +337,7 @@ func (c *discussionKarmaCalculator) loadEntries(courseYearID, termID int) error 
 	for rows.Next() {
 		var entry discussionKarmaEntry
 		var teacher, anonymous, endorsed int
-		if err := rows.Scan(&entry.ID, &entry.ThreadID, &entry.Kind, &entry.StudentPK, &teacher, &anonymous, &endorsed); err != nil {
+		if err := rows.Scan(&entry.ID, &entry.ThreadID, &entry.ParentID, &entry.AnswerID, &entry.Kind, &entry.StudentPK, &teacher, &anonymous, &endorsed, &entry.DeletedAt); err != nil {
 			return err
 		}
 		entry.Teacher = teacher != 0
@@ -324,6 +346,35 @@ func (c *discussionKarmaCalculator) loadEntries(courseYearID, termID int) error 
 		c.entries[entry.ID] = entry
 	}
 	return rows.Err()
+}
+
+func (c *discussionKarmaCalculator) entryActive(entry discussionKarmaEntry) bool {
+	if entry.DeletedAt != nil {
+		return false
+	}
+	if entry.AnswerID != nil {
+		answer, ok := c.entries[*entry.AnswerID]
+		if !ok || answer.DeletedAt != nil {
+			return false
+		}
+	}
+	current := entry
+	seen := map[int64]bool{}
+	for current.ParentID != nil {
+		if seen[current.ID] {
+			return false
+		}
+		seen[current.ID] = true
+		parent, ok := c.entries[*current.ParentID]
+		if !ok || parent.DeletedAt != nil {
+			return false
+		}
+		if entry.AnswerID != nil && parent.AnswerID != nil && *entry.AnswerID != *parent.AnswerID {
+			return false
+		}
+		current = parent
+	}
+	return true
 }
 
 func (c *discussionKarmaCalculator) clone() *discussionKarmaCalculator {
@@ -416,7 +467,7 @@ func (c *discussionKarmaCalculator) calculate(publicOnly bool) []DiscussionKarma
 	}
 	for _, entry := range c.entries {
 		thread := c.threads[entry.ThreadID]
-		if !discussionKarmaPublicThread(thread, publicOnly) || !discussionKarmaPublicEntry(entry, publicOnly) {
+		if !discussionKarmaPublicThread(thread, publicOnly) || !discussionKarmaPublicEntry(entry, publicOnly) || !c.entryActive(entry) {
 			continue
 		}
 		author := c.studentEntry(entry)
@@ -442,7 +493,7 @@ func (c *discussionKarmaCalculator) calculate(publicOnly bool) []DiscussionKarma
 			continue
 		}
 		answer, ok := c.entries[*thread.AcceptedEntryID]
-		if !ok || answer.ThreadID != thread.ID || answer.Kind != discussionAnswer || !discussionKarmaPublicEntry(answer, publicOnly) {
+		if !ok || answer.ThreadID != thread.ID || answer.Kind != discussionAnswer || !discussionKarmaPublicEntry(answer, publicOnly) || !c.entryActive(answer) {
 			continue
 		}
 		answerAuthor := c.studentEntry(answer)
@@ -499,7 +550,7 @@ func (c *discussionKarmaCalculator) calculate(publicOnly bool) []DiscussionKarma
 			}
 		case "helpful":
 			entry, ok := c.entries[reaction.EntryID]
-			if reaction.EntryID == 0 || !ok || entry.ThreadID != thread.ID || entry.Kind != discussionAnswer || !discussionKarmaPublicEntry(entry, publicOnly) {
+			if reaction.EntryID == 0 || !ok || entry.ThreadID != thread.ID || entry.Kind != discussionAnswer || !discussionKarmaPublicEntry(entry, publicOnly) || !c.entryActive(entry) {
 				continue
 			}
 			author := c.studentEntry(entry)
@@ -517,7 +568,7 @@ func (c *discussionKarmaCalculator) calculate(publicOnly bool) []DiscussionKarma
 				if thread.Kind == discussionQuestion {
 					author = c.studentThread(thread)
 				}
-			} else if entry, ok := c.entries[reaction.EntryID]; ok && entry.ThreadID == thread.ID && entry.Kind == discussionAnswer && discussionKarmaPublicEntry(entry, publicOnly) {
+			} else if entry, ok := c.entries[reaction.EntryID]; ok && entry.ThreadID == thread.ID && entry.Kind == discussionAnswer && discussionKarmaPublicEntry(entry, publicOnly) && c.entryActive(entry) {
 				author = c.studentEntry(entry)
 			}
 			if author == nil {
@@ -601,6 +652,17 @@ func (c *discussionKarmaCalculator) calculate(publicOnly bool) []DiscussionKarma
 		}
 		author.Counts.BookmarksReceived++
 		c.award(author.StudentID, "bookmarkAuthor", rules.BookmarkAuthor)
+	}
+	for _, restriction := range c.restrictions {
+		if publicOnly {
+			continue
+		}
+		student := c.student(restriction.StudentPK)
+		if student == nil {
+			continue
+		}
+		student.Counts.RestrictionPenalties++
+		c.lose(restriction.StudentPK, "restrictionPenalty", restriction.Penalty)
 	}
 
 	students := make([]DiscussionKarmaStudent, 0, len(c.roster))

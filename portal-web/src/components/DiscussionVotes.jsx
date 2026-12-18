@@ -10,12 +10,12 @@ export function DiscussionVotes({ item, question = false, admin = false, readOnl
   return (
     <>
       {question && (
-        <button type="button" onClick={() => onVote('upvote', !upvote.active)} aria-pressed={upvote.active} className={voteClass(upvote.active)}>
-          Upvote{upvote.count > 0 ? ` · ${upvote.count}` : ''}
+        <button type="button" onClick={() => onVote('upvote', !upvote.active)} aria-pressed={upvote.active} aria-label={`Upvote, ${upvote.count}`} className={voteClass(upvote.active)}>
+          ▲ Upvote · {upvote.count}
         </button>
       )}
-      <button type="button" onClick={() => onVote('downvote', !downvote.active)} aria-pressed={downvote.active} className={voteClass(downvote.active, true)}>
-        {admin ? 'Teacher downvote' : 'Downvote'}{downvote.count > 0 ? ` · ${downvote.count}` : ''}
+      <button type="button" onClick={() => onVote('downvote', !downvote.active)} aria-pressed={downvote.active} aria-label={`${admin ? 'Teacher downvote' : 'Downvote'}, ${downvote.count}`} className={voteClass(downvote.active, true)}>
+        ▼ {admin ? 'Teacher downvote' : 'Downvote'} · {downvote.count}
       </button>
     </>
   );

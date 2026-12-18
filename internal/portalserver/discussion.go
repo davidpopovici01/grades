@@ -315,6 +315,7 @@ func (s *Server) discussionEntryJSON(actor *discussionActor, thread *DiscussionT
 		"id":        entry.ID,
 		"threadId":  entry.ThreadID,
 		"parentId":  entry.ParentID,
+		"answerId":  entry.AnswerID,
 		"kind":      entry.Kind,
 		"body":      entry.Body,
 		"author":    discussionOwnershipJSON(actor, entry.Teacher, entry.StudentPK, entry.AuthorName, entry.Anonymous, thread.ID, s.store),

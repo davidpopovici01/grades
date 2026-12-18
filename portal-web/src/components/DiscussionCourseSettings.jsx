@@ -10,7 +10,7 @@ export function DiscussionCourseSettings({ course, categories, onClose, onChange
   const [category, setCategory] = useState(blankCategory);
   const [students, setStudents] = useState([]);
   const [restrictions, setRestrictions] = useState([]);
-  const [restriction, setRestriction] = useState({ studentId: '', reason: '', expiresAt: '' });
+  const [restriction, setRestriction] = useState({ studentId: '', reason: '', expiresAt: '', karmaPenalty: 0 });
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [saving, setSaving] = useState(false);
@@ -50,13 +50,18 @@ export function DiscussionCourseSettings({ course, categories, onClose, onChange
   const saveRestriction = async (event) => {
     event.preventDefault();
     if (!restriction.studentId || !restriction.reason.trim()) return;
+    const karmaPenalty = Number(restriction.karmaPenalty);
+    if (!Number.isInteger(karmaPenalty) || karmaPenalty < 0 || karmaPenalty > 1000000) {
+      setError('Karma penalty must be a whole number from 0 to 1,000,000.');
+      return;
+    }
     setSaving(true);
     setError('');
     try {
-      await setDiscussionRestriction(course, { ...restriction, studentId: Number(restriction.studentId), expiresAt: restriction.expiresAt ? new Date(restriction.expiresAt).toISOString() : null });
+      await setDiscussionRestriction(course, { ...restriction, karmaPenalty, studentId: Number(restriction.studentId), expiresAt: restriction.expiresAt ? new Date(restriction.expiresAt).toISOString() : null });
       const updated = await getDiscussionRestrictions(course);
       setRestrictions(updated);
-      setRestriction({ studentId: '', reason: '', expiresAt: '' });
+      setRestriction({ studentId: '', reason: '', expiresAt: '', karmaPenalty: 0 });
       setNotice('Posting restriction saved.');
     } catch (err) { setError(discussionError(err)); } finally { setSaving(false); }
   };
@@ -105,10 +110,11 @@ export function DiscussionCourseSettings({ course, categories, onClose, onChange
             <form onSubmit={saveRestriction} className="mt-3 grid gap-3 rounded-xl bg-gray-50 p-4 sm:grid-cols-2">
               <label className="text-sm text-gray-700">Student<select value={restriction.studentId} onChange={(event) => setRestriction({ ...restriction, studentId: event.target.value })} required className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2"><option value="">Select student…</option>{students.map((student) => <option key={student.id || student.studentId} value={student.id || student.studentId}>{student.name || student.displayName || `${student.firstName || ''} ${student.lastName || ''}`.trim() || student.username}</option>)}</select></label>
               <label className="text-sm text-gray-700">Expires at<input type="datetime-local" value={localDateTimeValue(restriction.expiresAt)} onChange={(event) => setRestriction({ ...restriction, expiresAt: event.target.value })} required className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2" /></label>
+              <label className="text-sm text-gray-700">Karma penalty<input type="number" inputMode="numeric" step="1" min="0" max="1000000" value={restriction.karmaPenalty} onChange={(event) => setRestriction({ ...restriction, karmaPenalty: event.target.value })} required className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2" /></label>
               <label className="text-sm text-gray-700 sm:col-span-2">Reason<textarea value={restriction.reason} onChange={(event) => setRestriction({ ...restriction, reason: event.target.value })} required rows={2} className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2" /></label>
               <button type="submit" disabled={saving} className={`${discussionPrimaryButtonClass} sm:col-span-2 sm:justify-self-start`}>Save restriction</button>
             </form>
-            {restrictions.length > 0 && <ul className="mt-3 divide-y divide-gray-100 rounded-lg border border-gray-200">{restrictions.map((item) => { const student = students.find((itemStudent) => String(itemStudent.studentId || itemStudent.id) === String(item.studentId)); return <li key={item.id || item.studentId} className="flex items-center gap-3 p-3 text-sm"><div className="flex-1"><p className="font-medium">{item.studentName || item.name || (student && `${student.firstName || ''} ${student.lastName || ''}`.trim()) || student?.username || item.studentId}</p><p className="text-xs text-gray-500">{item.reason} · until {item.expiresAt ? new Date(item.expiresAt).toLocaleString() : 'no expiry'}</p></div><button type="button" onClick={() => removeRestriction(item.studentId)} className="text-xs text-red-600">Remove</button></li>; })}</ul>}
+            {restrictions.length > 0 && <ul className="mt-3 divide-y divide-gray-100 rounded-lg border border-gray-200">{restrictions.map((item) => { const student = students.find((itemStudent) => String(itemStudent.studentId || itemStudent.id) === String(item.studentId)); return <li key={item.id || item.studentId} className="flex items-center gap-3 p-3 text-sm"><div className="flex-1"><p className="font-medium">{item.studentName || item.name || (student && `${student.firstName || ''} ${student.lastName || ''}`.trim()) || student?.username || item.studentId}</p><p className="text-xs text-gray-500">{item.reason} · until {item.expiresAt ? new Date(item.expiresAt).toLocaleString() : 'no expiry'}{Number(item.karmaPenalty || 0) > 0 ? ` · −${Number(item.karmaPenalty).toLocaleString()} karma` : ''}</p></div><button type="button" onClick={() => removeRestriction(item.studentId)} className="text-xs text-red-600">Remove</button></li>; })}</ul>}
           </section>
         </div>
       </section>

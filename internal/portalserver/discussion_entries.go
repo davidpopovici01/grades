@@ -11,6 +11,7 @@ import (
 type discussionEntryRequest struct {
 	ThreadID  int64  `json:"threadId"`
 	ParentID  *int64 `json:"parentId"`
+	AnswerID  *int64 `json:"answerId"`
 	Kind      string `json:"kind"`
 	Body      string `json:"body"`
 	Anonymous bool   `json:"anonymous"`
@@ -63,14 +64,29 @@ func (s *Server) handleDiscussionEntries(w http.ResponseWriter, r *http.Request)
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "answers are only available on questions"})
 		return
 	}
-	if req.Kind != discussionComment && req.ParentID != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "only comments can have a parent"})
+	if req.Kind != discussionComment && req.Kind != discussionStaffNote && (req.ParentID != nil || req.AnswerID != nil) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "only comments can have a parent or answer"})
 		return
+	}
+	if req.AnswerID != nil {
+		answer, err := s.store.DiscussionEntry(*req.AnswerID)
+		if err != nil || answer == nil || answer.ThreadID != thread.ID || answer.Kind != discussionAnswer || answer.DeletedAt != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid answer"})
+			return
+		}
 	}
 	if req.ParentID != nil {
 		parent, err := s.store.DiscussionEntry(*req.ParentID)
-		if err != nil || parent == nil || parent.ThreadID != thread.ID || parent.Kind != discussionComment || parent.ParentID != nil || parent.DeletedAt != nil {
+		if err != nil || parent == nil || parent.ThreadID != thread.ID || parent.Kind != discussionComment || parent.DeletedAt != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid parent comment"})
+			return
+		}
+		sameAnswer := req.AnswerID == nil && parent.AnswerID == nil
+		if req.AnswerID != nil && parent.AnswerID != nil {
+			sameAnswer = *req.AnswerID == *parent.AnswerID
+		}
+		if !sameAnswer {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "parent comment belongs to a different answer"})
 			return
 		}
 	}
@@ -80,7 +96,7 @@ func (s *Server) handleDiscussionEntries(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	entry := &DiscussionEntry{
-		ThreadID: thread.ID, ParentID: req.ParentID, Kind: req.Kind, StudentPK: actor.StudentPK,
+		ThreadID: thread.ID, ParentID: req.ParentID, AnswerID: req.AnswerID, Kind: req.Kind, StudentPK: actor.StudentPK,
 		AuthorName: s.discussionAuthorName(actor, thread.CourseYearID, thread.TermID), Teacher: actor.Teacher,
 		Anonymous: !actor.Teacher && req.Anonymous, Body: req.Body,
 	}

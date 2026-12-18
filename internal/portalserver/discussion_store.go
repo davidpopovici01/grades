@@ -68,6 +68,7 @@ type DiscussionEntry struct {
 	ID         int64
 	ThreadID   int64
 	ParentID   *int64
+	AnswerID   *int64
 	Kind       string
 	StudentPK  int
 	AuthorName string
@@ -191,6 +192,7 @@ func (s *Store) migrateDiscussions() error {
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
 			thread_id INTEGER NOT NULL,
 			parent_id INTEGER,
+			answer_id INTEGER,
 			kind TEXT NOT NULL,
 			student_pk INTEGER NOT NULL DEFAULT 0,
 			author_name TEXT NOT NULL DEFAULT '',
@@ -330,6 +332,12 @@ func (s *Store) migrateDiscussions() error {
 			return fmt.Errorf("migrate discussions: %w", err)
 		}
 	}
+	if err := s.addColumnIfMissing("discussion_entries", "answer_id", "INTEGER"); err != nil {
+		return fmt.Errorf("migrate discussion entry answers: %w", err)
+	}
+	if _, err := s.db.Exec(`CREATE INDEX IF NOT EXISTS idx_discussion_entries_answer ON discussion_entries(answer_id, created_at, id)`); err != nil {
+		return fmt.Errorf("migrate discussion entry answer index: %w", err)
+	}
 	if _, err := s.db.Exec(`DELETE FROM discussion_reactions WHERE kind = 'helpful' AND EXISTS (
 		SELECT 1 FROM discussion_entries e WHERE e.id = discussion_reactions.entry_id
 		AND e.thread_id = discussion_reactions.thread_id AND e.student_pk = discussion_reactions.student_pk
@@ -384,13 +392,13 @@ func discussionThreadForUpdate(db dbtx, id int64) (*DiscussionThread, error) {
 	return t, err
 }
 
-const discussionEntryColumns = `id, thread_id, parent_id, kind, student_pk, author_name, teacher,
+const discussionEntryColumns = `id, thread_id, parent_id, answer_id, kind, student_pk, author_name, teacher,
 	anonymous, body, endorsed, deleted_at, created_at, edited_at`
 
 func scanDiscussionEntry(row interface{ Scan(...any) error }) (*DiscussionEntry, error) {
 	var e DiscussionEntry
 	var teacher, anonymous, endorsed int
-	err := row.Scan(&e.ID, &e.ThreadID, &e.ParentID, &e.Kind, &e.StudentPK, &e.AuthorName, &teacher,
+	err := row.Scan(&e.ID, &e.ThreadID, &e.ParentID, &e.AnswerID, &e.Kind, &e.StudentPK, &e.AuthorName, &teacher,
 		&anonymous, &e.Body, &endorsed, &e.DeletedAt, &e.CreatedAt, &e.EditedAt)
 	if err != nil {
 		return nil, err
@@ -584,17 +592,49 @@ func (s *Store) CreateDiscussionThread(thread *DiscussionThread, poll *Discussio
 	return tx.Commit()
 }
 
+func validateDiscussionEntryTarget(db dbtx, entry *DiscussionEntry) error {
+	if entry.AnswerID != nil {
+		var count int
+		if err := db.QueryRow(`SELECT COUNT(*) FROM discussion_entries WHERE id = ? AND thread_id = ? AND kind = 'answer' AND deleted_at IS NULL`, entry.AnswerID, entry.ThreadID).Scan(&count); err != nil {
+			return err
+		}
+		if count != 1 {
+			return fmt.Errorf("invalid answer")
+		}
+	}
+	if entry.ParentID != nil {
+		parent, err := scanDiscussionEntry(db.QueryRow(`SELECT `+discussionEntryColumns+` FROM discussion_entries WHERE id = ? AND thread_id = ? AND kind = 'comment' AND deleted_at IS NULL`, entry.ParentID, entry.ThreadID))
+		if err != nil {
+			return fmt.Errorf("invalid parent comment: %w", err)
+		}
+		if parent == nil {
+			return fmt.Errorf("invalid parent comment")
+		}
+		sameAnswer := entry.AnswerID == nil && parent.AnswerID == nil
+		if entry.AnswerID != nil && parent.AnswerID != nil {
+			sameAnswer = *entry.AnswerID == *parent.AnswerID
+		}
+		if !sameAnswer {
+			return fmt.Errorf("parent comment belongs to a different answer")
+		}
+	}
+	return nil
+}
+
 func (s *Store) CreateDiscussionEntry(entry *DiscussionEntry) error {
 	tx, err := s.db.Begin()
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if err := validateDiscussionEntryTarget(tx, entry); err != nil {
+		return err
+	}
 	now := discussionNow()
 	entry.CreatedAt = now
 	result, err := tx.Exec(`INSERT INTO discussion_entries
-		(thread_id, parent_id, kind, student_pk, author_name, teacher, anonymous, body, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, entry.ThreadID, entry.ParentID, entry.Kind, entry.StudentPK,
+		(thread_id, parent_id, answer_id, kind, student_pk, author_name, teacher, anonymous, body, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, entry.ThreadID, entry.ParentID, entry.AnswerID, entry.Kind, entry.StudentPK,
 		entry.AuthorName, discussionBoolInt(entry.Teacher), discussionBoolInt(entry.Anonymous), entry.Body, now)
 	if err != nil {
 		return err
