@@ -24,7 +24,10 @@ export const KARMA_LOSS_RULES = [
   { key: 'studentDownvote', label: 'Student downvote received', count: 'studentDownvotesReceived' },
   { key: 'teacherDownvote', label: 'Teacher downvote received', count: 'teacherDownvotesReceived' },
   { key: 'downvoteThresholdPenalty', label: 'Question downvote threshold penalty', count: 'downvoteThresholdPenalties' },
+  { key: 'restrictionPenalty', label: 'Posting restriction penalty', count: 'restrictionPenalties' },
 ];
+
+export const KARMA_CONFIGURABLE_LOSS_RULES = KARMA_LOSS_RULES.filter((rule) => rule.key !== 'restrictionPenalty');
 
 export const KARMA_RULES = [...KARMA_EARN_RULES, ...KARMA_LOSS_RULES];
 

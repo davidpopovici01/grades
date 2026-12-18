@@ -31,7 +31,7 @@ function KarmaBreakdown({ student, rules }) {
                 <span className="min-w-0 text-gray-700">{rule.label}</span>
                 <span className="text-right font-medium text-gray-900 sm:order-last">{formatKarmaPoints(pointsByRule?.[rule.key], loss)}</span>
                 <span className="text-xs text-gray-500">Count: {number(karmaCount(student, rule.count))}</span>
-                <span className="text-right text-xs text-gray-500 sm:text-left">{formatKarmaPoints(rules?.[rule.key], loss)} each</span>
+                <span className="text-right text-xs text-gray-500 sm:text-left">{rule.key === 'restrictionPenalty' ? 'chosen by teacher' : `${formatKarmaPoints(rules?.[rule.key], loss)} each`}</span>
               </div>
             ))}
           </div>
@@ -153,7 +153,7 @@ function KarmaRules({ rules, levels }) {
             <section key={title}>
               <h3 className="text-sm font-semibold text-gray-900">{title}</h3>
               <dl className="mt-2 divide-y divide-gray-100 rounded-lg border border-gray-200">
-                {fields.map((rule) => <div key={rule.key} className="flex items-start justify-between gap-4 px-3 py-2 text-sm"><dt className="text-gray-600">{rule.label}</dt><dd className="shrink-0 font-medium text-gray-900">{formatKarmaPoints(rules?.[rule.key], loss)}</dd></div>)}
+                {fields.map((rule) => <div key={rule.key} className="flex items-start justify-between gap-4 px-3 py-2 text-sm"><dt className="text-gray-600">{rule.label}</dt><dd className="shrink-0 font-medium text-gray-900">{rule.key === 'restrictionPenalty' ? 'Chosen by teacher' : formatKarmaPoints(rules?.[rule.key], loss)}</dd></div>)}
               </dl>
             </section>
           ))}

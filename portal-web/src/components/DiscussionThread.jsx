@@ -127,7 +127,7 @@ export function DiscussionThread({ course, threadId, admin, readOnly, categories
   const createEntry = async (body, images, kind = 'comment') => {
     const entryKind = body.staffOnly ? 'staff_note' : kind;
     await run((async () => {
-      const result = await createDiscussionEntry(course, { body: body.body, anonymous: body.anonymous, threadId: thread.id, kind: entryKind, parentId: body.parentId || null }, admin);
+      const result = await createDiscussionEntry(course, { body: body.body, anonymous: body.anonymous, threadId: thread.id, kind: entryKind, parentId: body.parentId || null, answerId: body.answerId || null }, admin);
       const entry = result?.entry || result;
       await uploadEntryImages(entry?.id, images);
     })(), kind === 'answer' ? 'Your answer was posted.' : 'Your comment was posted.');
@@ -140,7 +140,7 @@ export function DiscussionThread({ course, threadId, admin, readOnly, categories
     })());
   };
 
-  const renderAnswer = (answer) => <DiscussionAnswer key={answer.id} answer={answer} thread={{ ...thread, permissions }} admin={admin} readOnly={readOnly || locked} onAccept={(answerId) => run(setDiscussionAcceptance(thread.id, answerId, admin), answerId ? 'Answer accepted.' : 'Question reopened.').catch(() => {})} onEndorse={(entry, endorsed) => run(endorseDiscussionEntry(entry.id, endorsed), endorsed ? 'Answer endorsed.' : 'Endorsement removed.').catch(() => {})} onReaction={(entry, reaction, active) => run(setDiscussionEntryReaction(entry.id, reaction, active, admin)).catch(() => {})} onUpdate={updateEntry} onDelete={(entry) => window.confirm('Delete this answer?') && run(deleteDiscussionEntry(entry.id, admin), 'Answer deleted.').catch(() => {})} onRestore={(entry) => run(restoreDiscussionEntry(entry.id), 'Answer restored.').catch(() => {})} />;
+  const renderAnswer = (answer) => <DiscussionAnswer key={answer.id} answer={answer} thread={{ ...thread, permissions }} admin={admin} readOnly={readOnly || locked} onAccept={(answerId) => run(setDiscussionAcceptance(thread.id, answerId, admin), answerId ? 'Answer accepted.' : 'Question reopened.').catch(() => {})} onEndorse={(entry, endorsed) => run(endorseDiscussionEntry(entry.id, endorsed), endorsed ? 'Answer endorsed.' : 'Endorsement removed.').catch(() => {})} onReaction={(entry, reaction, active) => run(setDiscussionEntryReaction(entry.id, reaction, active, admin)).catch(() => {})} comments={comments} onUpdate={updateEntry} onCreate={createEntry} onDelete={(entry) => window.confirm('Delete this answer?') && run(deleteDiscussionEntry(entry.id, admin), 'Answer deleted.').catch(() => {})} onRestore={(entry) => run(restoreDiscussionEntry(entry.id), 'Answer restored.').catch(() => {})} />;
 
   return (
     <div className="min-w-0 space-y-4">

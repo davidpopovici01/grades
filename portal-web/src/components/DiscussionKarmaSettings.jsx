@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getDiscussionKarmaSettings, resetDiscussionKarmaSettings, saveDiscussionKarmaSettings } from '../api';
 import { discussionError } from '../discussionFormat';
-import { KARMA_EARN_RULES, KARMA_LOSS_RULES } from '../discussionKarma';
+import { KARMA_CONFIGURABLE_LOSS_RULES, KARMA_EARN_RULES } from '../discussionKarma';
 import { DiscussionError, DiscussionLoading, discussionButtonClass, discussionPrimaryButtonClass } from './DiscussionUI';
 import { inputClass } from '../ui';
 
@@ -16,7 +16,7 @@ function KarmaNumberInput({ label, value, onChange, min = 0, max = 1000000 }) {
 
 function validateSettings(settings) {
   const payload = {};
-  for (const rule of [...KARMA_EARN_RULES, ...KARMA_LOSS_RULES]) {
+  for (const rule of [...KARMA_EARN_RULES, ...KARMA_CONFIGURABLE_LOSS_RULES]) {
     const raw = String(settings[rule.key] ?? '').trim();
     if (!/^\d+$/.test(raw) || Number(raw) > 1000000) return { error: `${rule.label} must be a whole number from 0 to 1,000,000.` };
     payload[rule.key] = Number(raw);
@@ -166,7 +166,7 @@ export function DiscussionKarmaSettings({ course, onChanged }) {
             <h4 className="text-sm font-semibold text-gray-900">Lost points</h4>
             <p className="mt-1 text-xs text-gray-500">Enter positive amounts to subtract.</p>
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
-              {KARMA_LOSS_RULES.map((rule) => <KarmaNumberInput key={rule.key} label={rule.label} value={settings[rule.key]} onChange={(value) => setRule(rule.key, value)} />)}
+              {KARMA_CONFIGURABLE_LOSS_RULES.map((rule) => <KarmaNumberInput key={rule.key} label={rule.label} value={settings[rule.key]} onChange={(value) => setRule(rule.key, value)} />)}
               <KarmaNumberInput label="Student downvotes before threshold penalty" value={settings.downvoteThreshold} onChange={(value) => setRule('downvoteThreshold', value)} min={1} />
             </div>
           </section>

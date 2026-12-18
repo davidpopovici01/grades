@@ -429,7 +429,7 @@ func (s *Server) handleDiscussionRestrictions(w http.ResponseWriter, r *http.Req
 	}
 	switch r.Method {
 	case http.MethodGet:
-		rows, err := s.store.db.Query(`SELECT student_pk, reason, expires_at, teacher_name, created_at, updated_at
+		rows, err := s.store.db.Query(`SELECT student_pk, reason, expires_at, teacher_name, created_at, updated_at, karma_penalty
 			FROM discussion_restrictions WHERE course_year_id = ? AND term_id = ? ORDER BY student_pk`, courseYearID, termID)
 		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to list restrictions"})
@@ -438,22 +438,23 @@ func (s *Server) handleDiscussionRestrictions(w http.ResponseWriter, r *http.Req
 		defer rows.Close()
 		restrictions := []map[string]any{}
 		for rows.Next() {
-			var studentPK int
+			var studentPK, karmaPenalty int
 			var reason, teacherName, createdAt, updatedAt string
 			var expiresAt *string
-			if err := rows.Scan(&studentPK, &reason, &expiresAt, &teacherName, &createdAt, &updatedAt); err != nil {
+			if err := rows.Scan(&studentPK, &reason, &expiresAt, &teacherName, &createdAt, &updatedAt, &karmaPenalty); err != nil {
 				writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to list restrictions"})
 				return
 			}
 			restrictions = append(restrictions, map[string]any{"studentId": studentPK, "reason": reason, "expiresAt": expiresAt,
-				"teacherName": teacherName, "createdAt": createdAt, "updatedAt": updatedAt})
+				"teacherName": teacherName, "createdAt": createdAt, "updatedAt": updatedAt, "karmaPenalty": karmaPenalty})
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"restrictions": restrictions})
 	case http.MethodPost:
 		var req struct {
-			StudentID int    `json:"studentId"`
-			Reason    string `json:"reason"`
-			ExpiresAt string `json:"expiresAt"`
+			StudentID    int    `json:"studentId"`
+			Reason       string `json:"reason"`
+			ExpiresAt    string `json:"expiresAt"`
+			KarmaPenalty int    `json:"karmaPenalty"`
 		}
 		if !decodeDiscussionJSON(w, r, &req) {
 			return
@@ -464,6 +465,10 @@ func (s *Server) handleDiscussionRestrictions(w http.ResponseWriter, r *http.Req
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "valid enrolled student and reason are required"})
 			return
 		}
+		if req.KarmaPenalty < 0 || req.KarmaPenalty > maxDiscussionKarmaPoints {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "karma penalty is outside the allowed range"})
+			return
+		}
 		expiresAt, err := optionalDiscussionTime(req.ExpiresAt)
 		if err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
@@ -471,10 +476,11 @@ func (s *Server) handleDiscussionRestrictions(w http.ResponseWriter, r *http.Req
 		}
 		now := discussionNow()
 		if _, err := s.store.db.Exec(`INSERT INTO discussion_restrictions
-			(course_year_id, term_id, student_pk, reason, expires_at, teacher_name, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, 'Teacher', ?, ?) ON CONFLICT(course_year_id, term_id, student_pk)
-			DO UPDATE SET reason = excluded.reason, expires_at = excluded.expires_at, updated_at = excluded.updated_at`,
-			courseYearID, termID, req.StudentID, req.Reason, expiresAt, now, now); err != nil {
+			(course_year_id, term_id, student_pk, reason, expires_at, teacher_name, created_at, updated_at, karma_penalty)
+			VALUES (?, ?, ?, ?, ?, 'Teacher', ?, ?, ?) ON CONFLICT(course_year_id, term_id, student_pk)
+			DO UPDATE SET reason = excluded.reason, expires_at = excluded.expires_at, updated_at = excluded.updated_at,
+			karma_penalty = excluded.karma_penalty`,
+			courseYearID, termID, req.StudentID, req.Reason, expiresAt, now, now, req.KarmaPenalty); err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to save restriction"})
 			return
 		}
