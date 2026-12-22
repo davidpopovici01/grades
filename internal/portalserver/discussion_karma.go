@@ -77,8 +77,8 @@ type DiscussionKarmaStudent struct {
 	LostByRule                 map[string]int        `json:"lostByRule"`
 }
 
-// DiscussionKarmaResult contains full totals for reports and a separately
-// ranked public projection that excludes private and anonymous activity.
+// DiscussionKarmaResult contains full totals for reports and a summary
+// projection with the same scores for the student leaderboard.
 type DiscussionKarmaResult struct {
 	Settings       DiscussionKarmaSettings           `json:"settings"`
 	Students       []DiscussionKarmaStudent          `json:"students"`
@@ -182,9 +182,8 @@ func (s *Store) CalculateDiscussionKarmaContext(ctx context.Context, courseYearI
 		return nil, err
 	}
 	students := calculator.clone().calculate(false)
-	publicCalculation := calculator.clone().calculate(true)
-	publicStudents := make([]DiscussionKarmaLeaderboardEntry, 0, len(publicCalculation))
-	for _, student := range publicCalculation {
+	publicStudents := make([]DiscussionKarmaLeaderboardEntry, 0, len(students))
+	for _, student := range students {
 		publicStudents = append(publicStudents, student.DiscussionKarmaLeaderboardEntry)
 	}
 	return &DiscussionKarmaResult{Settings: settings, Students: students, PublicStudents: publicStudents}, nil
@@ -240,7 +239,7 @@ func (c *discussionKarmaCalculator) load(courseYearID, termID int) error {
 		*item.destination = values
 	}
 	restrictionRows, err := c.db.QueryContext(c.ctx, `SELECT student_pk, karma_penalty FROM discussion_restrictions
-		WHERE course_year_id = ? AND term_id = ? AND (expires_at IS NULL OR julianday(expires_at) > julianday(?))`, courseYearID, termID, c.now)
+		WHERE course_year_id = ? AND term_id = ?`, courseYearID, termID)
 	if err != nil {
 		return err
 	}

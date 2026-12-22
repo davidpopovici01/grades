@@ -356,9 +356,9 @@ Default losses:
 | Student downvote on a question or answer | −2 for the author per student |
 | Teacher downvote on a question or answer | −10 for the author |
 | Question has five or more student downvotes | Additional −10 for the author while it remains at or above five |
-| Active posting restriction | Teacher-chosen amount for the restricted student |
+| Posting restriction | Teacher-chosen amount for the restricted student |
 
-The teacher downvote is separate from the student threshold. Casting a downvote costs the voter nothing. Students cannot vote on their own content, and upvote/Helpful and downvote are mutually exclusive per target. A restriction penalty is chosen when the restriction is created or edited and applies once while active. It does not repeat daily, and it reverses when the restriction expires or is removed early. Updating a restriction replaces its previous penalty.
+The teacher downvote is separate from the student threshold. Casting a downvote costs the voter nothing. Students cannot vote on their own content, and upvote/Helpful and downvote are mutually exclusive per target. A restriction penalty is chosen when the restriction is created or edited and applies once. It does not repeat daily. The posting restriction expires normally, but its karma deduction remains until the teacher removes the restriction. Updating a restriction replaces its previous penalty.
 
 Removing a vote, reopening an accepted answer, removing an endorsement, unfollowing, removing a bookmark, removing Me too, or removing the last emoji reverses the associated award or loss. Pending, scheduled, hidden, or deleted content and its interactions have no karma effect; restoring content recalculates its current effect. Displayed karma cannot fall below zero by default.
 
@@ -377,7 +377,7 @@ Default levels:
 
 Levels continue without a maximum. By default, each additional 500 karma advances one level: 2000 is Level 9 — Grandmaster II, then 2500 is Level 10 — Grandmaster III. The teacher can customize title names, thresholds, and the later-level interval.
 
-The public student leaderboard excludes anonymous and private activity, including its effect on public scores, counts, and ranks. It uses current roster names and public aggregate activity only, without voter identities or thread links. Restriction penalties are disciplinary details visible only to the student and teacher, so they do not change the public leaderboard. Students can see their own full totals and detailed points breakdown, including anonymous/private activity; the teacher can see all full breakdowns and include karma in the CSV report.
+The student leaderboard and each student's own karma use the same full totals, including anonymous/private activity and restriction penalties. Leaderboard rows contain only current roster names and aggregate scores, levels, and participation counts; they do not identify anonymous/private content, voters, or individual deductions. Students can see their own detailed points breakdown, and the teacher can see all breakdowns and include karma in the CSV report.
 
 Notifications are in-app rather than email. Discussion content remains available to the teacher if a student leaves the roster, but that student loses access; deleting a published course also deletes its discussion records, karma settings, and uploaded images.
 

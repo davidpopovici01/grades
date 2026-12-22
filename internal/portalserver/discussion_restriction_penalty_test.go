@@ -75,8 +75,8 @@ func TestDiscussionRestrictionPenaltyLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	john = karmaStudent(t, karmaResult(t, store, 1, 1), 1)
-	if john.Net != 5 || john.Counts.RestrictionPenalties != 0 {
-		t.Fatalf("expired restriction still deducts karma: %+v", john)
+	if john.Net != -5 || john.LostByRule["restrictionPenalty"] != 10 || john.Counts.RestrictionPenalties != 1 {
+		t.Fatalf("expired posting restriction removed its karma deduction: %+v", john)
 	}
 	if _, err := store.db.Exec(`DELETE FROM discussion_restrictions WHERE course_year_id = 1 AND term_id = 1 AND student_pk = 1`); err != nil {
 		t.Fatal(err)

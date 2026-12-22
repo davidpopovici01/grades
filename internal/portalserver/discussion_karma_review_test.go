@@ -36,7 +36,7 @@ func publicKarmaStudent(t *testing.T, students []DiscussionKarmaLeaderboardEntry
 	return DiscussionKarmaLeaderboardEntry{}
 }
 
-func TestDiscussionKarmaPublicProjectionProtectsPrivateAndAnonymousActivity(t *testing.T) {
+func TestDiscussionKarmaLeaderboardUsesFullTotalsWithoutPrivateDetails(t *testing.T) {
 	server, handler, john, _ := newDiscussionTestServer(t)
 	store := server.store
 	karmaRosterStudent(t, store, 1, 1, 3, "Observer", "Student")
@@ -45,12 +45,6 @@ func TestDiscussionKarmaPublicProjectionProtectsPrivateAndAnonymousActivity(t *t
 	firstPublicQuestion := karmaThread(t, store, 1, 1, 1, discussionQuestion, false)
 	secondPublicQuestion := karmaThread(t, store, 1, 1, 1, discussionQuestion, false)
 	karmaReaction(t, store, firstPublicQuestion, 0, "upvote", 2)
-	path := "/api/discussion-karma?courseYearId=1&termId=1"
-	before := discussionStudentRequest(t, handler, observer, http.MethodGet, path, nil)
-	if before.Code != http.StatusOK {
-		t.Fatalf("observer baseline: %d %s", before.Code, before.Body.String())
-	}
-
 	anonymousAnswer := karmaEntry(t, store, secondPublicQuestion, 2, discussionAnswer, false)
 	if _, err := store.db.Exec(`UPDATE discussion_entries SET anonymous = 1 WHERE id = ?`, anonymousAnswer); err != nil {
 		t.Fatal(err)
@@ -60,7 +54,7 @@ func TestDiscussionKarmaPublicProjectionProtectsPrivateAndAnonymousActivity(t *t
 	}
 	karmaReaction(t, store, secondPublicQuestion, anonymousAnswer, "helpful", 1)
 	privateQuestion := karmaThread(t, store, 1, 1, 1, discussionQuestion, false)
-	if _, err := store.db.Exec(`UPDATE discussion_threads SET private = 1, anonymous = 1 WHERE id = ?`, privateQuestion); err != nil {
+	if _, err := store.db.Exec(`UPDATE discussion_threads SET private = 1, anonymous = 1, title = 'Never expose this title', body = 'Never expose this body' WHERE id = ?`, privateQuestion); err != nil {
 		t.Fatal(err)
 	}
 	privateAnswer := karmaEntry(t, store, privateQuestion, 2, discussionAnswer, false)
@@ -69,29 +63,57 @@ func TestDiscussionKarmaPublicProjectionProtectsPrivateAndAnonymousActivity(t *t
 	}
 	karmaReaction(t, store, privateQuestion, 0, "upvote", 2)
 
-	after := discussionStudentRequest(t, handler, observer, http.MethodGet, path, nil)
-	if after.Code != http.StatusOK || after.Body.String() != before.Body.String() {
-		t.Fatalf("anonymous/private activity changed another student's public response:\nbefore %s\nafter  %s", before.Body.String(), after.Body.String())
+	path := "/api/discussion-karma?courseYearId=1&termId=1"
+	observerRec := discussionStudentRequest(t, handler, observer, http.MethodGet, path, nil)
+	if observerRec.Code != http.StatusOK {
+		t.Fatalf("observer karma: %d %s", observerRec.Code, observerRec.Body.String())
 	}
+	observerResponse := decodeKarmaStudentResponse(t, observerRec.Body.Bytes())
+	johnPublic := publicKarmaStudent(t, observerResponse.Leaderboard, 1)
+	janePublic := publicKarmaStudent(t, observerResponse.Leaderboard, 2)
+	if johnPublic.Karma != 36 || johnPublic.Rank != 2 || johnPublic.Questions != 3 ||
+		janePublic.Karma != 47 || janePublic.Rank != 1 || janePublic.Answers != 2 || janePublic.AcceptedAnswers != 2 || janePublic.HelpfulReceived != 1 {
+		t.Fatalf("leaderboard does not use full totals: John %+v Jane %+v", johnPublic, janePublic)
+	}
+	for _, forbidden := range []string{"Never expose", "anonymous", "threadId", "entryId"} {
+		if strings.Contains(observerRec.Body.String(), forbidden) {
+			t.Fatalf("student leaderboard exposed %q: %s", forbidden, observerRec.Body.String())
+		}
+	}
+	var classmateRows struct {
+		Leaderboard []map[string]json.RawMessage `json:"leaderboard"`
+	}
+	if err := json.Unmarshal(observerRec.Body.Bytes(), &classmateRows); err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range classmateRows.Leaderboard {
+		for _, field := range []string{"earned", "lost", "net", "counts", "earnedByRule", "lostByRule", "restrictionPenalties"} {
+			if _, ok := row[field]; ok {
+				t.Fatalf("classmate detail %q exposed in leaderboard: %s", field, observerRec.Body.String())
+			}
+		}
+	}
+
 	johnResponse := discussionStudentRequest(t, handler, john, http.MethodGet, path, nil)
 	if johnResponse.Code != http.StatusOK {
 		t.Fatalf("John karma: %d %s", johnResponse.Code, johnResponse.Body.String())
 	}
 	student := decodeKarmaStudentResponse(t, johnResponse.Body.Bytes())
 	if student.Self == nil || student.PublicSelf == nil {
-		t.Fatalf("student response lacks full or public self: %s", johnResponse.Body.String())
+		t.Fatalf("student response lacks full or summary self: %s", johnResponse.Body.String())
 	}
 	if student.Self.Karma != 36 || student.Self.Rank != 2 || student.Self.Counts.Questions != 3 ||
 		student.Self.Counts.AcceptedOnQuestions != 2 || student.Self.Counts.HelpfulVotesCast != 1 {
 		t.Fatalf("full self totals are wrong: %+v", student.Self)
 	}
-	if student.PublicSelf.Karma != 15 || student.PublicSelf.Rank != 1 || student.PublicSelf.Questions != 2 {
-		t.Fatalf("public self did not use public score/rank: %+v", student.PublicSelf)
+	if student.PublicSelf.Karma != student.Self.Karma || student.PublicSelf.Rank != student.Self.Rank || student.PublicSelf.Level != student.Self.Level {
+		t.Fatalf("self and leaderboard summary differ: self %+v summary %+v", student.Self, student.PublicSelf)
 	}
-	janePublic := publicKarmaStudent(t, student.Leaderboard, 2)
-	if janePublic.Karma != 1 || janePublic.Rank != 2 || janePublic.Answers != 0 || janePublic.AcceptedAnswers != 0 || janePublic.HelpfulReceived != 0 {
-		t.Fatalf("anonymous answers leaked into public totals: %+v", janePublic)
+	janeForJohn := publicKarmaStudent(t, student.Leaderboard, 2)
+	if janeForJohn != janePublic {
+		t.Fatalf("leaderboard totals depend on the viewer: observer %+v John %+v", janePublic, janeForJohn)
 	}
+
 	adminRec := adminRequest(t, handler, http.MethodGet, "/api/admin/discussion-karma?courseYearId=1&termId=1", nil)
 	var adminResponse struct {
 		Leaderboard []DiscussionKarmaStudent `json:"leaderboard"`
@@ -100,8 +122,8 @@ func TestDiscussionKarmaPublicProjectionProtectsPrivateAndAnonymousActivity(t *t
 		t.Fatal(err)
 	}
 	if adminRec.Code != http.StatusOK || len(adminResponse.Leaderboard) != 3 || adminResponse.Leaderboard[0].StudentID != 2 ||
-		adminResponse.Leaderboard[0].Karma != 47 || adminResponse.Leaderboard[0].Rank != 1 {
-		t.Fatalf("teacher full totals changed: %d %s", adminRec.Code, adminRec.Body.String())
+		adminResponse.Leaderboard[0].Karma != janePublic.Karma || adminResponse.Leaderboard[0].Rank != janePublic.Rank {
+		t.Fatalf("teacher and student totals differ: %d %s", adminRec.Code, adminRec.Body.String())
 	}
 }
 
