@@ -74,8 +74,8 @@ func TestDiscussionRestrictionWithoutExpiryAndStaffAnswerNote(t *testing.T) {
 			publicJohn = student
 		}
 	}
-	if publicJohn.Karma != 5 {
-		t.Fatalf("private restriction leaked into public leaderboard: %+v", publicJohn)
+	if publicJohn.Karma != john.Karma {
+		t.Fatalf("restriction penalty differs between student and leaderboard: self %+v leaderboard %+v", john, publicJohn)
 	}
 
 	rec := adminRequest(t, handler, http.MethodPost, "/api/admin/discussion-entries", map[string]any{
@@ -119,7 +119,7 @@ func TestDiscussionRestrictionExpiryUsesTimestampPrecision(t *testing.T) {
 		t.Fatal(err)
 	}
 	john = karmaStudent(t, karmaResult(t, store, 1, 1), 1)
-	if john.LostByRule["restrictionPenalty"] != 0 {
-		t.Fatalf("expired restriction still deducts karma: %+v", john)
+	if john.LostByRule["restrictionPenalty"] != 20 {
+		t.Fatalf("expired posting restriction removed its karma deduction: %+v", john)
 	}
 }

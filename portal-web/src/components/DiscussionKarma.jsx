@@ -41,20 +41,18 @@ function KarmaBreakdown({ student, rules }) {
   );
 }
 
-function OwnKarma({ student, publicStudent, rules }) {
+function OwnKarma({ student, rules }) {
   if (!student) return null;
   const currentThreshold = Number(student.levelThreshold || 0);
   const nextThreshold = Number(student.nextLevelThreshold || 0);
   const interval = nextThreshold - currentThreshold;
   const progress = interval > 0 ? Math.max(0, Math.min(100, ((Number(student.karma || 0) - currentThreshold) / interval) * 100)) : 0;
-  const publicRank = publicStudent?.rank ?? student.rank;
   return (
     <section className={`${cardClass} p-4 sm:p-5`} aria-labelledby="my-karma-heading">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h2 id="my-karma-heading" className="text-lg font-semibold text-gray-900">My karma</h2>
-          <p className="mt-1 text-sm text-gray-600">Level {number(student.level)} · {student.title}</p>
-          <p className="mt-1 text-xs text-gray-500">Public leaderboard: {number(publicStudent?.karma ?? student.karma)} karma · Rank {number(publicRank)}</p>
+          <p className="mt-1 text-sm text-gray-600">Level {number(student.level)} · {student.title} · Rank {number(student.rank)}</p>
         </div>
         <div className="text-left sm:text-right">
           <p className="text-3xl font-bold text-gray-900">{number(student.karma)}</p>
@@ -165,9 +163,10 @@ function KarmaRules({ rules, levels }) {
             <li>Displayed karma starts at a minimum of {number(rules?.minimumDisplayedKarma)}; earned and lost points are shown before that minimum.</li>
             <li>Pending, scheduled, hidden, or deleted content earns no points until visible.</li>
             <li>Removing or switching a vote reverses its points. Reopening or replacing an accepted answer reverses acceptance points.</li>
+            <li>A restriction penalty remains after the posting restriction expires. Removing the restriction reverses the penalty.</li>
             <li>Self-interactions and teacher-authored content do not earn karma. Casting a downvote earns nothing.</li>
             <li>One poll, one Me too, and one reaction award apply per student and thread. Multiple emoji on one thread count once.</li>
-            <li>The public student leaderboard excludes anonymous and private activity. Full totals are visible to the student and teacher.</li>
+            <li>Anonymous and private activity counts toward karma without identifying its content.</li>
           </ul>
         </section>
         <section>
@@ -225,7 +224,7 @@ export function DiscussionKarma({ course, user, admin = false, coursesLoaded = t
       {error && <DiscussionError error={error} onRetry={load} />}
       {!data && !error ? <DiscussionLoading label="Calculating karma…" /> : data && (
         <>
-          {!admin && <OwnKarma student={data.self} publicStudent={data.publicSelf} rules={data.rules} />}
+          {!admin && <OwnKarma student={data.self} rules={data.rules} />}
           <Leaderboard rows={data.leaderboard} currentStudentId={currentStudentId} />
           <KarmaRules rules={data.rules} levels={data.levels} />
           {admin && (
